@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Knitting, MOVES, LOOSE, SIZES, evenness } from '../src/stitches.js';
-import { pathPoint, traceStep, isTug } from '../src/trace.js';
+import { pathPoint, traceStep, isTug, Thumb } from '../src/trace.js';
 
 function knitOne(k) {
   const events = [];
@@ -225,5 +225,226 @@ test('plain straight strokes are enough, nobody follows the arrow exactly', () =
       progress += traceStep(move, progress, (x * c - y * s) / 40, (x * s + y * c) / 40, AFTER[move]);
     }
     assert.ok(progress >= 0.88, `${move}, ${turn} degrees off: only ${progress.toFixed(2)}`); // from here it finishes by itself
+  }
+});
+
+// ── MISTAKES, AND PUTTING THEM RIGHT ────────────────────────────────────────
+
+/** A piece of 8 stitches: `rows` finished rows and `done` stitches of the next one, about to do `move`. */
+function piece({ rows = 4, done = 3, move = 'in' } = {}) {
+  const k = new Knitting({ stitches: 8, phase: 'knit' });
+  for (let i = 0; i < rows; i++) { wholeRow(k); k.nextRow('knit'); }
+  while (k.done < done || k.moveName !== move) k.advance(1.001);
+  return k;
+}
+const kinds = (row) => row.map((s) => s.kind?.[0] ?? '.').join('');
+const drop = (k) => k.slip(1);
+/** One touch along these lines (stitch widths, y down). Stops when something has happened, like the game does. */
+function touch(k, ...lines) {
+  const thumb = new Thumb(), events = [];
+  for (const [x, y] of lines) for (let i = 0; i < 60 && !events.length; i++) events.push(...thumb.move(k, x / 60, y / 60));
+  return events.length ? events : thumb.end(k);
+}
+const circle = (size, start, way) => Array.from({ length: 48 }, (_, i) => {
+  const at = (n) => { const a = (start + way * 7.5 * n) * Math.PI / 180; return [1.5 * size * Math.cos(a), size * Math.sin(a)]; };
+  const [a, b] = [at(i), at(i + 1)];
+  return [b[0] - a[0], b[1] - a[1]];
+});
+const mistake = (events) => events.find((e) => e.type === 'mistake')?.kind ?? null;
+
+test('a stitch dropped too early comes undone two rows down, in its own column', () => {
+  const k = piece({ rows: 5, done: 2, move: 'pull' });
+  assert.deepEqual(drop(k), [{ type: 'mistake', kind: 'gap', runs: 2 }]);
+  assert.deepEqual([k.done, k.move, k.moveName, k.ladder], [2, 0, 'hook', [4, 5]]);
+  assert.equal(kinds(k.finished[5]), '.....g..', 'the row below was knitted the other way');
+  assert.equal(kinds(k.finished[4]), '..g.....');
+  assert.equal(k.total, 8, 'the stitch starts again');
+});
+
+test('the cast-on never comes undone', () => {
+  const first = piece({ rows: 0, done: 2, move: 'pull' });
+  drop(first);
+  assert.deepEqual([first.ladder, first.moveName], [[], 'lift']);
+  const second = piece({ rows: 1, done: 2, move: 'pull' });
+  drop(second);
+  assert.deepEqual(second.ladder, [1]);
+});
+
+test('picking up: one rung after the other, then back on the needle, and knitting goes on', () => {
+  const k = piece({ rows: 5, done: 2, move: 'pull' });
+  drop(k);
+  const seen = [];
+  for (let i = 0; i < 9 && k.ladder; i++) seen.push(...k.advance(1.001).map((e) => e.move ?? e.type));
+  assert.deepEqual(seen, ['hook', 'hook', 'lift', 'mended']);
+  assert.ok(k.finished.flat().every((s) => !s.kind));
+  assert.equal(k.moveName, 'in');
+  knitOne(k);
+  assert.equal(k.done, 3);
+});
+
+test('a dropped stitch can wait: the ladder grows a rung each row, and can still be picked up', () => {
+  const k = piece({ rows: 3, done: 2, move: 'pull' });
+  drop(k);
+  k.skip();
+  assert.deepEqual([k.done, k.ladder, kinds(k.current)], [3, null, '..g']);
+  wholeRow(k);
+  assert.equal(k.dropped, 1);
+  k.nextRow('bind');
+  assert.equal(k.phase, 'knit', 'no binding off with a stitch missing');
+  k.nextRow('knit');
+  while (!k.ladder) k.advance(1.001);
+  assert.deepEqual([k.done, k.ladder, k.checking], [5, [2, 3, 4], false]);
+  while (k.ladder) k.advance(1.001);
+  wholeRow(k);
+  assert.equal(k.dropped, 0);
+  k.nextRow('bind');
+  assert.equal(k.phase, 'bind');
+});
+
+test('leaving out the last stitch of a row still finishes the row', () => {
+  const k = piece({ rows: 2, done: 7, move: 'pull' });
+  drop(k);
+  k.skip();
+  assert.equal(k.pull(0.5), null, 'nothing there to pull');
+  assert.equal(k.finishRow()[0].type, 'row');
+  assert.equal(evenness(k.current), evenness(k.current.slice(0, 7)));
+});
+
+test('wrapped the wrong way: the loop sits back to front, and can be unwrapped or turned round later', () => {
+  const k = piece({ move: 'wrap' });
+  k.wrong = true;
+  assert.equal(mistake(k.advance(1.001)), 'turned');
+  k.unwrap();
+  assert.deepEqual([k.moveName, k.wrong], ['wrap', false]);
+  k.wrong = true;
+  while (k.done < 4) k.advance(1.001);
+  assert.equal(kinds(k.current), '...t');
+  assert.equal(k.wrong, false, 'the next stitch is not wrong');
+  wholeRow(k); k.nextRow();
+  while (k.done < 4) k.advance(1.001);
+  assert.equal(k.next.kind, 'turned');
+  assert.equal(k.fixNext(), 'turned');
+  assert.equal(k.next.kind, undefined);
+  assert.equal(k.fixNext(), null);
+});
+
+test('wrapped twice: an extra loop, which can be taken off now or let out in the next row', () => {
+  const k = piece({ move: 'pull' });
+  assert.ok(k.wrapAgain());
+  assert.equal(k.moveName, 'wrap');
+  assert.equal(mistake(k.advance(1.001)), 'double');
+  assert.ok(!k.wrapAgain(), 'not a third time');
+  k.unwrap();
+  assert.deepEqual([k.moveName, k.wraps], ['pull', 1]);
+  k.wrapAgain();
+  while (k.done < 4) k.advance(1.001);
+  assert.equal(kinds(k.current), '...d');
+  wholeRow(k); k.nextRow();
+  while (k.done < 4) k.advance(1.001);
+  assert.equal(k.fixNext(), 'double');
+  assert.ok(k.next.size > 1.1 && !k.next.kind);
+});
+
+test('un-knitting goes back one stitch at a time, mistakes included', () => {
+  const k = piece({ done: 0, move: 'wrap' });
+  k.wrong = true;
+  while (k.done < 2) k.advance(1.001);
+  k.advance(1.001);
+  assert.ok(k.back());
+  assert.deepEqual([k.done, k.total], [2, 8], 'first the stitch that was begun');
+  k.back(); k.back();
+  assert.deepEqual([k.done, k.current.length], [0, 0]);
+  assert.ok(!k.back());
+});
+
+test('going back to a stitch that was left out: it is still lying there', () => {
+  const k = piece({ rows: 0, done: 2, move: 'pull' });
+  drop(k);
+  k.skip();
+  assert.ok(k.back());
+  assert.deepEqual([k.done, k.moveName, k.current.length], [2, 'lift', 2]);
+});
+
+test('dropping a loop that was wrong already: only the drop is left to put right', () => {
+  const k = piece({ rows: 2, done: 2, move: 'pull' });
+  k.next.kind = 'turned';
+  assert.deepEqual(drop(k), [{ type: 'mistake', kind: 'gap', runs: 2, was: 'turned' }]);
+  while (k.ladder) k.advance(1.001);
+  assert.equal(k.next.kind, undefined);
+});
+
+test('a piece with mistakes is saved as it is', () => {
+  const again = (k) => Knitting.load(JSON.parse(JSON.stringify(k.save())));
+  const k = piece({ rows: 3, done: 1, move: 'pull' });
+  k.wrapAgain();
+  assert.deepEqual([again(k).moveName, again(k).wraps], ['pull', 1], 'a second round that was only begun');
+  k.advance(1.001);
+  assert.equal(again(k).wraps, 2);
+  k.unwrap(); drop(k);
+  assert.deepEqual(again(k).ladder, k.ladder);
+  k.advance(1.001);
+  assert.deepEqual(again(k).ladder, k.ladder, 'half picked up');
+  k.skip();
+  while (!k.waiting) { k.advance(1.001); if (k.done === 8) k.finishRow(); assert.deepEqual(again(k).save(), k.save()); }
+  const first = piece({ rows: 0, done: 1, move: 'pull' });
+  drop(first);
+  assert.equal(again(first).moveName, 'lift');
+  assert.equal(Knitting.load({ ...k.save(), phase: 'bind', waiting: false }), null, 'no binding off with a gap');
+  assert.equal(Knitting.load({ ...k.save(), current: k.save().current.map(() => '1x') }), null);
+});
+
+test('going round the wrong way is a mistake, the right way never is, wherever the circle begins', () => {
+  for (const size of [0.6, 0.9, 1.2]) for (let start = -120; start < 240; start += 15) {
+    assert.equal(mistake(touch(piece({ move: 'wrap' }), ...circle(size, start, -1))), null, `right way, size ${size}, from ${start}`);
+  }
+  for (const size of [0.9, 1.2]) for (const start of [-90, -60, -30, 0]) {
+    assert.equal(mistake(touch(piece({ move: 'wrap' }), ...circle(size, start, 1.15))), 'turned', `wrong way, size ${size}, from ${start}`);
+  }
+});
+
+test('at 挑出, right drops the stitch, left wraps again, and the arrow does neither', () => {
+  const at = (angle, far = 3) => { const k = piece({ move: 'pull' }); return [touch(k, [far * Math.cos(angle * Math.PI / 180), far * Math.sin(angle * Math.PI / 180)]), k]; };
+  for (const angle of [-60, -40, -18, -8]) assert.equal(mistake(at(angle)[0]), 'gap', `${angle}`);
+  for (const angle of [5, 25, 47, 70]) assert.deepEqual(at(angle)[0].map((e) => e.move), ['pull'], `${angle}`);
+  for (const angle of [90, 120, -90, -120]) assert.equal(mistake(at(angle)[0]), null, `${angle}`);
+  for (const angle of [160, 180, -165]) {
+    const k = piece({ move: 'pull' }), thumb = new Thumb();
+    for (let i = 0; i < 20; i++) thumb.move(k, 0.05 * Math.cos(angle * Math.PI / 180), 0.05 * Math.sin(angle * Math.PI / 180));
+    assert.deepEqual([k.moveName, k.wraps], ['wrap', 2], `${angle}`);
+    thumb.end(k);
+    assert.deepEqual([k.moveName, k.wraps], ['pull', 1], 'only begun: it springs back');
+  }
+  assert.equal(mistake(touch(piece({ move: 'pull' }), [-1.8, 0.2], [0.1, 1.5], [2.4, -0.2])), 'double');
+});
+
+test('a wrong movement that is only begun springs back', () => {
+  const k = piece({ move: 'pull' });
+  assert.deepEqual(touch(k, [0.9, -0.2]), []);
+  assert.deepEqual([k.moveName, k.slipping], ['pull', 0]);
+  assert.ok(k.progress < 0.1);
+  touch(k, [-0.7, 0]);
+  assert.deepEqual([k.moveName, k.wraps], ['pull', 1]);
+});
+
+test('moving the thumb to a better place without lifting it is never a mistake', () => {
+  const k = piece({ move: 'wrap' }), thumb = new Thumb();
+  const go = (x, y) => { for (let i = 0; i < 40; i++) { const e = thumb.move(k, x / 40, y / 40); assert.equal(mistake(e), null); if (e.length) return; } };
+  go(-1.8, 0.2); go(0.1, 1.5);
+  assert.equal(k.moveName, 'pull');
+  go(-2.2, 0); go(0.5, -1); go(1.5, -0.4); go(-2, 0);
+  assert.deepEqual([k.wraps, k.slipping, k.ladder], [1, 0, null]);
+});
+
+test('sloppy arrows are never mistakes', () => {
+  for (const move of ['wrap', 'pull']) for (const scale of [0.9, 1.25, 1.5]) for (const tilt of [-0.35, 0, 0.35]) for (const wobble of [0, 0.02]) {
+    const k = piece({ move }), lines = [];
+    let prev = null;
+    for (let i = 0; i <= 60; i++) {
+      const p = pathPoint(move, i / 60);
+      const x = (p.x * Math.cos(tilt) - p.y * Math.sin(tilt)) * scale + Math.sin(i * 1.7) * wobble, y = (p.x * Math.sin(tilt) + p.y * Math.cos(tilt)) * scale + Math.cos(i * 2.3) * wobble;
+      if (prev) lines.push([x - prev[0], y - prev[1]]);
+      prev = [x, y];
+    }
+    assert.deepEqual(touch(k, ...lines).map((e) => e.move), [move], `${move}, scale ${scale}, tilt ${tilt}, wobble ${wobble}`);
   }
 });

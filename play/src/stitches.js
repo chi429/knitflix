@@ -7,22 +7,36 @@
 //   bind  one last row; each loop is passed over the next one and off the needle
 //   ends  one loop left, waiting for the yarn to be cut
 //   done  finished
+//
+// Mistakes happen while knitting a row, and every one can be put right. A stitch can have a `kind`:
+//   turned  the yarn went round the needle the wrong way, so the loop sits back to front.
+//           Knitted as usual in the next row, it stays twisted.
+//   double  the yarn went round twice: an extra loop, and later one big loose stitch
+//   gap     no stitch here: it was dropped. The yarn runs straight past, one rung of a ladder
+//   off     a loop that slipped off the needle, but has not come undone
 
 export const MOVES = {
   cast: ['in', 'wrap', 'pull', 'place'],
   knit: ['in', 'wrap', 'pull', 'off'],
   bind: ['in', 'wrap', 'pull', 'off', 'over'],
 };
+const MENDING = ['hook', 'lift']; // picking up a dropped stitch: one 'hook' for each rung, then back on the needle
 export const SIZES = [8, 12, 16, 20]; // how many stitches a piece can have
 
 export const LOOSE = 1.3;  // size of a loop that has just come off the needle; 1 = just right
 export const TIGHT = 0.8;  // pulled as far as it goes
 const LEFT_ALONE = 1.1;    // not pulled: knitting on takes up most of the slack
 const NEARLY = 0.88;       // this far through a move, lifting the thumb finishes it
+const RUNS = 2;            // a dropped stitch comes undone this many rows down, but never past the cast-on
+const LET_OUT = 1.2;       // size of a loop after its extra wrap was dropped
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
-const round = (row) => row.map((s) => Math.round(s.size * 100) / 100);
-const sized = (row) => row.map((size) => ({ size }));
+
+// Saved as a number, or as text with the first letter of its kind: 1.1 or "1.1t"
+const KINDS = { t: 'turned', d: 'double', g: 'gap', o: 'off' };
+const pack = (row) => row.map(({ size, kind }) => { const n = Math.round(size * 100) / 100; return kind ? `${n}${kind[0]}` : n; });
+const unpack = (row) => row.map((s) => (typeof s === 'string' ? { size: parseFloat(s), kind: KINDS[s.at(-1)] } : { size: s }));
+const isStitch = (s) => (typeof s === 'string' ? /^\d(\.\d+)?[tdgo]$/.test(s) && isStitch(parseFloat(s)) : typeof s === 'number' && s >= 0.5 && s <= 2);
 
 export class Knitting {
   constructor({ stitches = 12, phase = 'cast' } = {}) {
@@ -35,23 +49,41 @@ export class Knitting {
     this.checking = false; // a stitch is finished: time to pull the yarn, or look at it, or go on
     this.pulled = 0;       // 0..1, how far the yarn has been pulled for this stitch
     this.waiting = false;  // the row is finished: what next?
+    this.wraps = 1;        // how often the yarn goes round for this stitch
+    this.wrong = false;    // the yarn goes round the wrong way
+    this.slipping = 0;     // 0..1, the needles are pulled apart too early
     this.finished = [];    // rows, each a list of stitches in the order they were made
     this.current = [];
     if (phase === 'cast') { this.current.push({ size: 1 }); this.done = 1; } // the slip knot
     else this.finished.push(Array.from({ length: stitches }, () => ({ size: 1 })));
   }
 
-  get moves() { return MOVES[this.phase] ?? []; }
-  get moveName() { return this.moves[this.move]; }
+  get moves() { return this.ladder ? MENDING : MOVES[this.phase] ?? []; }
+  get moveName() { const { ladder } = this; return ladder ? MENDING[ladder.length ? 0 : 1] : this.moves[this.move]; }
   /** The move after this one, whatever stitch it belongs to. */
-  get nextName() { return this.moves[this.move + 1 < this.#length(this.done) ? this.move + 1 : 0]; }
+  get nextName() { return this.ladder ? null : this.moves[this.move + 1 < this.#length(this.done) ? this.move + 1 : 0]; }
+
+  /** The stitch of row `q` that is right below the one being knitted. Rows go back and forth. */
+  under(q) { return this.finished[q][(this.row - q) % 2 ? this.stitches - 1 - this.done : this.done]; }
+  /** The loop on the left needle that is knitted next. */
+  get next() { return (this.phase === 'knit' || this.phase === 'bind') && this.done < this.stitches ? this.under(this.row - 1) : null; }
+  /** Was that one dropped? Then: the rows in which it came undone, lowest first. */
+  get ladder() {
+    const kind = this.next?.kind;
+    if (kind !== 'gap' && kind !== 'off') return null;
+    const rows = [];
+    for (let q = this.row - 1; q > 0 && this.under(q).kind === 'gap'; q--) rows.unshift(q);
+    return rows;
+  }
+  /** Dropped stitches that still have to be picked up. */
+  get dropped() { return (this.done ? this.current : this.finished.at(-1) ?? []).filter((s) => s.kind === 'gap').length; }
 
   /** How many moves stitch number `i` of this row takes. The first one of a bind-off has nothing to pass over. */
   #length(i) { return this.binding && i > 0 ? 5 : 4; }
   get binding() { return this.phase !== 'cast' && this.phase !== 'knit'; }
 
   /** Moves done in this row, as one number: 2 stitches and half a wrap = 9.5 */
-  get total() { return this.#before(this.done) + this.move + this.progress; }
+  get total() { return this.#before(this.done) + (this.ladder ? 0 : this.move + this.progress); }
   #before(i) { return this.binding && i > 0 ? 5 * i - 1 : 4 * i; }
 
   /** The other way round: which stitch and how far through it is `total`? */
@@ -70,18 +102,24 @@ export class Knitting {
       this.checking = false; // on to the next stitch
     }
     this.progress = Math.max(0, this.progress + amount);
+    if (this.ladder) return this.#mend();
     if (this.move === 0) this.#takeUpSlack(this.progress);
     if (this.moveName === 'over') this.current.at(-1).size = LOOSE + (1 - LOOSE) * Math.min(1, this.progress);
     if (this.progress < 1) return [];
 
     const events = [{ type: 'move', move: this.moveName }];
+    if (this.moveName === 'wrap' && (this.wrong || this.wraps > 1)) events.push({ type: 'mistake', kind: this.#kind });
     this.progress = 0;
     this.move += 1;
-    if (this.move === 4) { this.current.push({ size: LOOSE }); this.pulled = 0; }
+    if (this.move === 4) {
+      this.current.push(this.#kind ? { size: LOOSE, kind: this.#kind } : { size: LOOSE });
+      this.pulled = 0; this.wraps = 1; this.wrong = false;
+    }
     if (this.move === this.#length(this.done)) {
       this.move = 0;
       this.done += 1;
-      this.checking = this.phase !== 'bind';
+      this.checking = this.phase !== 'bind' && !this.ladder; // no pulling when the next thing to do is picking up a stitch
+      if (this.ladder) this.#takeUpSlack(1);
       events.push({ type: 'stitch' });
       if (this.phase === 'bind' && this.done === this.stitches) {
         this.phase = 'ends';
@@ -91,9 +129,86 @@ export class Knitting {
     return events;
   }
 
+  get #kind() { return this.wrong ? 'turned' : this.wraps > 1 ? 'double' : undefined; }
+
+  // ── MISTAKES, AND PUTTING THEM RIGHT ──────────────────────────────────────
+
+  /** Wrapping again, although the yarn is already round the needle. */
+  wrapAgain() {
+    if (this.phase !== 'knit' || this.moveName !== 'pull' || this.wrong || this.wraps > 1) return false;
+    Object.assign(this, { move: 1, progress: 0, wraps: 2 });
+    return true;
+  }
+  /** Back to a yarn that goes round once, the right way. An extra round that was only begun does not count either. */
+  unwrap() {
+    if (this.wraps > 1) Object.assign(this, { move: 2, progress: 0, wraps: 1 });
+    else if (this.wrong) Object.assign(this, { move: 1, progress: 0, wrong: false });
+  }
+
+  /** The needles are pulled apart before the new loop is through. All the way, and the old loop slips off. */
+  slip(amount) {
+    if (this.phase !== 'knit' || this.moveName !== 'pull') return [];
+    this.slipping = clamp(this.slipping + amount, 0, 1);
+    if (this.slipping < 1) return [];
+    this.#startAgain();
+    const runs = Math.min(RUNS, this.row - 1), was = this.next.kind;
+    if (runs) delete this.next.kind; else Object.assign(this.next, { size: 1, kind: 'off' });
+    for (let i = 1; i <= runs; i++) this.under(this.row - i).kind = 'gap';
+    return [{ type: 'mistake', kind: 'gap', runs, ...(was && { was }) }];
+  }
+  #startAgain() { Object.assign(this, { move: 0, progress: 0, slipping: 0, wraps: 1, wrong: false }); }
+
+  /** Picking up: the loop is pulled through one rung after the other, then goes back on the needle. */
+  #mend() {
+    if (this.progress < 1) return [];
+    this.progress = 0;
+    const [q] = this.ladder;
+    const stitch = q === undefined ? this.next : this.under(q);
+    stitch.size = 1;
+    if (q === this.row - 1) stitch.kind = 'off'; else delete stitch.kind;
+    return q === undefined ? [{ type: 'move', move: 'lift' }, { type: 'mended' }] : [{ type: 'move', move: 'hook' }];
+  }
+
+  /** Leave a dropped stitch for later. The yarn runs past it, and the ladder gets one more rung. */
+  skip() {
+    if (!this.ladder) return [];
+    if (this.next.kind === 'off') delete this.next.kind;
+    this.current.push({ size: 1, kind: 'gap' });
+    Object.assign(this, { done: this.done + 1, progress: 0, pulled: 0 });
+    this.checking = this.done === this.stitches;
+    return [{ type: 'stitch' }];
+  }
+
+  /** A loop that came out wrong in the row below, before it is knitted: turn it round, or drop its extra wrap. */
+  fixNext() {
+    const { next } = this;
+    if (this.move || (next?.kind !== 'turned' && next?.kind !== 'double')) return null;
+    const { kind } = next;
+    delete next.kind;
+    if (kind === 'double') next.size = LET_OUT;
+    this.progress = 0;
+    return kind;
+  }
+
+  get canGoBack() { return this.phase === 'knit' && !this.waiting && (this.done > 0 || this.move > 0) && !this.ladder; }
+  /** Un-knit: first the stitch that was begun, then the last finished one. */
+  back() {
+    if (!this.canGoBack) return false;
+    if (!this.move) {
+      this.done -= 1;
+      if (this.current.pop().kind === 'gap' && !this.next.kind) this.next.kind = 'off'; // it was left lying here
+    }
+    this.checking = false;
+    this.pulled = 0;
+    this.#startAgain();
+    return true;
+  }
+
+  // ── TENSION, AND THE END OF A ROW ─────────────────────────────────────────
+
   /** Pull the yarn to tighten the new stitch, or give some back. Returns how it feels now. */
   pull(amount) {
-    if (!this.checking) return null;
+    if (!this.checking || this.current.at(-1).kind === 'gap') return null;
     this.pulled = clamp(this.pulled + amount, 0, 1);
     this.current.at(-1).size = LOOSE + (TIGHT - LOOSE) * this.pulled;
     return this.feel;
@@ -118,7 +233,7 @@ export class Knitting {
 
   /** On to the next row. After casting on that is row 1; later the work is turned first. */
   nextRow(phase = 'knit') {
-    if (!this.waiting) return;
+    if (!this.waiting || (phase === 'bind' && this.dropped)) return;
     this.finished.push(this.current);
     this.current = [];
     if (this.phase !== 'cast') this.row += 1;
@@ -142,8 +257,13 @@ export class Knitting {
 
   /** Everything needed to carry on later. A move that was half done starts again. */
   save() {
-    const { stitches, phase, row, done, move, checking, waiting, pulled } = this;
-    return { v: 1, stitches, phase, row, done, move, checking, waiting, pulled: Math.round(pulled * 100) / 100, finished: this.finished.map(round), current: round(this.current) };
+    const { stitches, phase, row, done, checking, waiting, pulled } = this;
+    const again = this.move === 1 && this.wraps > 1, move = again ? 2 : this.move; // an extra round that was only begun
+    return {
+      v: 1, stitches, phase, row, done, move, checking, waiting, pulled: Math.round(pulled * 100) / 100,
+      ...(move > 1 && !again && (this.wrong || this.wraps > 1) ? { wraps: this.wraps, wrong: this.wrong } : {}),
+      finished: this.finished.map(pack), current: pack(this.current),
+    };
   }
 
   /** Returns null when the saved data cannot be a piece of knitting. */
@@ -151,7 +271,7 @@ export class Knitting {
     try {
       const { v, stitches, phase, row, done, move, finished, current } = data;
       const whole = (n, lo, hi) => Number.isInteger(n) && n >= lo && n <= hi;
-      const sizes = (list, n) => Array.isArray(list) && list.length === n && list.every((s) => s >= 0.5 && s <= 2);
+      const sizes = (list, n) => Array.isArray(list) && list.length === n && list.every(isStitch);
       if (v !== 1 || !whole(stitches, 2, 40) || !['cast', 'knit', 'bind', 'ends', 'done'].includes(phase)) return null;
       const rows = { cast: 0, done: row + 1 }[phase] ?? row;
       if (!whole(row, 1, 5000) || !whole(done, 0, stitches) || finished.length !== rows || !finished.every((r) => sizes(r, stitches))) return null;
@@ -160,8 +280,11 @@ export class Knitting {
       const k = new Knitting({ stitches, phase });
       Object.assign(k, {
         row, done, move, pulled: clamp(+data.pulled || 0, 0, 1), checking: !!data.checking, waiting: !!data.waiting,
-        finished: finished.map(sized), current: sized(current),
+        finished: finished.map(unpack), current: unpack(current),
+        wraps: move > 1 && data.wraps === 2 ? 2 : 1, wrong: move > 1 && data.wrong === true,
       });
+      if (k.finished[0]?.some((s) => s.kind && !(s.kind === 'off' && row === 1)) || (phase !== 'knit' && [...(k.finished.at(-1) ?? []), ...k.current].some((s) => s.kind === 'gap' || s.kind === 'off'))) return null;
+      if (k.ladder && move) return null;
       if (k.move >= Math.max(1, k.moves.length) || (k.waiting && k.done < stitches)) return null;
       // A finished row always waits for something, or nothing could happen any more.
       if (k.moves.length && k.done === stitches && !k.waiting) k.checking = true;
@@ -172,7 +295,9 @@ export class Knitting {
 
 export const feel = (size) => (size > 1.07 ? 'loose' : size < 0.93 ? 'tight' : 'right');
 
-export function evenness(row) {
+export function evenness(all) {
+  const row = all.filter((s) => s.kind !== 'gap');
+  if (!row.length) return 'even';
   const mean = row.reduce((sum, s) => sum + s.size, 0) / row.length;
   const spread = Math.sqrt(row.reduce((sum, s) => sum + (s.size - mean) ** 2, 0) / row.length);
   return spread < 0.05 ? 'even' : spread < 0.09 ? 'good' : 'lively';

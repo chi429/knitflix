@@ -157,7 +157,8 @@ Then the page will be available at:
 
 A feel test: 12 stitches, knit stitch only, turning at the end of each row. Three.js draws it; unlike the app, these files are bundled by Vite.
 
-- `play/src/stitches.js`: the rules (moves, rows, tension). A piece is cast on (knitted cast-on), knitted, bound off and fastened; `save()` and `load()` turn it into plain data and back. A new stitch is loose until you pull the yarn; pulling is optional. `trace.js`: how a thumb movement becomes progress.
+- `play/src/stitches.js`: the rules (moves, rows, tension). A piece is cast on (knitted cast-on), knitted, bound off and fastened; `save()` and `load()` turn it into plain data and back. A new stitch is loose until you pull the yarn; pulling is optional. `trace.js`: how a thumb movement becomes progress, and which movements are a mistake.
+- Mistakes, with no score or penalty: wrapping the wrong way round (the stitch twists), wrapping twice (an extra loop), and taking the needle off before the loop is through (a dropped stitch that runs down). Each can be put right at once, or in the next row; a dropped stitch is picked up with a crochet hook, one row at a time. A sloppy but correct movement is never a mistake (`test/paths.test.js` checks this).
 - `play/src/paths.js`: where the needles and every loop of yarn are at any instant. Plain maths, no 3D. The stitch being made is kept under tension (`tighten`), so it lies smooth round the needles.
 - `play/src/yarn.js`, `scene.js`: yarn, needles, light and camera. Rows alternate between two colours, the stitch being made has a dark edge, and yarn behind a needle shows through it as dots, so you can tell front from back.
 - `play/src/backdrop.js`: the header's logo, the sky with its sun or moon, and the hills, drawn with the app's `art.js`. The day or night look is the app's own (`look.js`), so both always match.

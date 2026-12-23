@@ -1,6 +1,6 @@
 // Turns a line of samples into woollen yarn: three twisted plies plus loose fibres.
 import * as THREE from 'three';
-import { ROW, BEND, STRIDE } from './paths.js';
+import { ROW, BEND, STRIDE, strength } from './paths.js';
 
 const PLIES = 3;
 const PLY_OFFSET = 0.09, PLY_RADIUS = 0.108;
@@ -237,7 +237,7 @@ export class Yarn extends THREE.Group {
     let nx = 0, ny = 0, nz = 1, arc = 0, v = 0, h = 0;
     for (let i = 0; i < n; i++) {
       const o = i * STRIDE, a = Math.max(0, i - 1) * STRIDE, b = Math.min(n - 1, i + 1) * STRIDE;
-      const x = samples[o], y = samples[o + 1], z = samples[o + 2], depth = samples[o + 3], focus = samples[o + 4];
+      const x = samples[o], y = samples[o + 1], z = samples[o + 2], depth = samples[o + 3], focus = strength(samples[o + 4]);
       let tx = samples[b] - samples[a], ty = samples[b + 1] - samples[a + 1], tz = samples[b + 2] - samples[a + 2];
       const tl = Math.hypot(tx, ty, tz) || 1; tx /= tl; ty /= tl; tz /= tl;
       if (i) arc += Math.hypot(x - samples[a], y - samples[a + 1], z - samples[a + 2]);

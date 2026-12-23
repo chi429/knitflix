@@ -5,7 +5,7 @@ import { handle } from './paths.js';
 const NS = 'http://www.w3.org/2000/svg';
 const STEPS = 28;
 const TAG_AT = { in: [-30, -24], wrap: [14, 32], pull: [-66, 14] }; // the word "back" or "front", beside the arrow's end
-const MOVES = ['in', 'wrap', 'pull', 'off', 'place', 'over', 'tug'];
+const MOVES = ['in', 'wrap', 'pull', 'off', 'place', 'over', 'tug', 'hook', 'lift'];
 
 const make = (tag, cls, parent) => {
   const el = document.createElementNS(NS, tag);
@@ -40,10 +40,10 @@ export class Guide {
     this.routes = null;
   }
 
-  /** Where each movement runs on the screen. Needed again whenever the screen changes size. */
-  measure(project) {
+  /** Where each movement runs on the screen. Needed again whenever that changes. `down` = how many rows down a dropped stitch is. */
+  measure(project, down = 0) {
     this.routes = Object.fromEntries(MOVES.map((move) => [move, Array.from({ length: STEPS + 1 }, (_, i) => {
-      const at = handle(move, i / STEPS);
+      const at = handle(move, i / STEPS, down);
       const [x, y] = project(at);
       // Pulling the loop through ends with a tight turn up to the front: open it, so it reads as a scoop.
       return [x + (move === 'pull' ? 20 * Math.max(0, i / STEPS - 0.8) * 5 : 0), y, isBehind(move, i / STEPS, at[2])];

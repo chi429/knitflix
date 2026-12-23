@@ -1,6 +1,6 @@
 // Draws the needles, the yarn and the finished fabric.
 import * as THREE from 'three';
-import { picture, finishedRow, thread, needles, needleRadius, smooth, refine, PARTING, STRIDE, ROW, TAPER } from './paths.js';
+import { picture, finishedRow, thread, needles, needleRadius, smooth, refine, STRIDE, ROW, TAPER } from './paths.js';
 import { SIZES } from './stitches.js';
 import { Yarn, yarnMaterials, dye, fabric, setCalm, setDots, setLook } from './yarn.js';
 
@@ -18,6 +18,7 @@ const NEEDLE_LENGTH = Math.max(...SIZES) + 6;
 const CLOSE = [-0.3, 0.1, 4.3];     // middle and width of the close-up
 const CLOSE_BIND = [0.3, 0.0, 4.9]; // binding off happens further to the right
 const lerp = (a, b, t) => a + (b - a) * t;
+const closeFit = (width, aspect) => Math.max(width / aspect, 5); // how much height the close-up shows
 
 // Needles that stand out from both yarns: dark walnut by day, pale blush wood by night.
 const WOODS = {
@@ -51,6 +52,31 @@ function needleMesh(material) {
   mesh.castShadow = mesh.receiveShadow = true;
   mesh.frustumCulled = false;
   return mesh;
+}
+
+/** A crochet hook. Its own y axis is the way it points, and the yarn it holds is at the origin, on its upper side (z). */
+function hookMesh() {
+  const plastic = new THREE.MeshPhysicalMaterial({ color: '#4f8f86', roughness: 0.32, clearcoat: 0.6, clearcoatRoughness: 0.3 });
+  const bend = [[-1.1, -0.31], [-0.2, -0.31], [0.14, -0.27], [0.31, -0.1], [0.32, 0.1], [0.2, 0.23], [0.05, 0.24]];
+  const curve = new THREE.CatmullRomCurve3(bend.map(([y, z]) => new THREE.Vector3(0, y, z)));
+  const end = new THREE.SphereGeometry(0.105, 12, 10).translate(0, 0.05, 0.24);
+  const shaft = new THREE.CylinderGeometry(0.105, 0.17, 1, 18).translate(0, -1.5, -0.31), handle = new THREE.CylinderGeometry(0.17, 0.17, 12, 18).translate(0, -8, -0.31);
+  const hook = new THREE.Group();
+  for (const g of [new THREE.TubeGeometry(curve, 30, 0.105, 12), end, shaft, handle]) {
+    const m = new THREE.Mesh(g, plastic);
+    m.castShadow = m.receiveShadow = true;
+    m.frustumCulled = false;
+    hook.add(m);
+  }
+  hook.visible = false;
+  return hook;
+}
+function placeHook(hook, held) {
+  hook.visible = !!held;
+  if (!held) return;
+  const y = new THREE.Vector3(...held.dir), x = new THREE.Vector3().crossVectors(y, UP).normalize(), z = new THREE.Vector3().crossVectors(x, y);
+  hook.position.set(...held.at);
+  hook.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
 }
 
 const UP = new THREE.Vector3(0, 1, 0);
@@ -97,7 +123,8 @@ export class Scene {
     this.free = needleMesh(this.wood);    // left needle; empty while the work turns
     this.holding = needleMesh(this.wood); // right needle
     this.scene.add(this.free);
-    this.work.add(this.holding);
+    this.hook = hookMesh();
+    this.work.add(this.holding, this.hook);
 
     this.materials = COLOURS.map((c) => yarnMaterials(c).finished);
     const worn = COLOURS.map((c) => yarnMaterials(c).working);
@@ -111,6 +138,7 @@ export class Scene {
     this.rows = [];
     this.pull = 0; // 0 = close to the stitch, 1 = the whole piece
     this.binding = 0; // 1 = the close-up for binding off
+    this.lower = 0; // how far down the close-up looks, to follow a dropped stitch
     this.view = { yaw: 0, pitch: 0 }; // looking from the side, or from above
   }
 
@@ -131,9 +159,21 @@ export class Scene {
   }
 
   /** Bake a finished row. Rows are stored as seen from the side of row 0. */
-  addRow(row, index) {
+  addRow(row, index) { this.#bake(this.#rowKeys(row, index), index); }
+  /** One of its stitches has changed: draw it again. */
+  setRow(row, index) {
+    const old = this.rows[index + 1], count = thread(this.#rowKeys(row, index), this.buffer);
+    if (count <= old.max) { old.update(this.buffer, count); return; }
+    const yarn = new Yarn(count + 60, this.materials[index % 2]); // with room to grow
+    yarn.update(this.buffer, count);
+    this.work.remove(old);
+    old.dispose();
+    this.rows[index + 1] = yarn;
+    this.work.add(yarn);
+  }
+  #rowKeys(row, index) {
     const side = index % 2 ? -1 : 1;
-    this.#bake(finishedRow(row).map(([x, y, z, d]) => [x * side, y + index * ROW, z * side, d * side, 0]), index);
+    return finishedRow(row).map(([x, y, z, d, f]) => [x * side, y + index * ROW, z * side, d * side, f]);
   }
 
   #castOnEdge() {
@@ -166,6 +206,7 @@ export class Scene {
   /**
    * @param state { phase, row, done, below, above } what has been knitted, and while binding off
    *              `over` 0..1 = the older loop passes over the newer one, `ending` 0..1 = the yarn is cut.
+   *              `wrong`, `extra`, `slip`, `hook`: see picture().
    *              `fresh` 0..1: how far the yarn has taken the colour of a new row after casting on.
    * @param u     0..4 through the current stitch
    * @param turn  { t: 0..1 while turning, neutral: 0..1 }
@@ -177,12 +218,14 @@ export class Scene {
     const angle = Math.PI * spin;
     const p = picture(cast ? { cast: true, stitches: done, done: 0, below: state.above.slice(0, done), above: [] } : {
       stitches: this.stitches, done, below: state.below, above: state.above, over, ending,
+      wrong: state.wrong, extra: state.extra, slip: state.slip, hook: state.hook,
       bound: binding ? Math.max(0, done - (over === undefined ? 1 : 2)) : undefined,
     }, u, { neutral: turn.neutral, angle }, pull);
 
     this.pivot.rotation.y = angle;
     (cast ? this.work : this.scene).add(this.free);
     placeNeedle(this.holding, p.needles.right, NEEDLE_LENGTH * smooth(0.08, 0.5, ending));
+    placeHook(this.hook, p.hook);
     if (turn.t > 0.55) placeNeedle(this.free, needles(0, 1).right, -9 * (1 - smooth(0.55, 1, turn.t)));
     else placeNeedle(this.free, p.needles.left, 11 * smooth(0, 0.45, turn.t) + NEEDLE_LENGTH * smooth(0, 0.3, ending));
 
@@ -194,7 +237,7 @@ export class Scene {
 
     const both = ending > 0.05 ? [] : [p.needles.left, p.needles.right];
     for (const row of ['below', 'above']) {
-      const count = thread(p[row], this.buffer, turn.t ? [] : both, PARTING[row]);
+      const count = thread(p[row], this.buffer, turn.t ? [] : both, p.parting[row]);
       this[row].update(this.finer, refine(this.buffer, count, this.finer));
     }
 
@@ -228,6 +271,12 @@ export class Scene {
     return [(v.x + 1) / 2 * this.size.width, (1 - v.y) / 2 * this.size.height];
   }
 
+  /** The other way round, for the close-up when it does not look lower: how high is what we see at this line of the screen? */
+  heightAt(line) {
+    const { width, height } = this.size;
+    return CLOSE[1] - (line / height - this.centre) * closeFit(CLOSE[2], width / height);
+  }
+
   #aim(centre, needle, rows, finished) {
     const { width, height } = this.size;
     const aspect = width / height, far = this.pull;
@@ -244,9 +293,9 @@ export class Scene {
 
     // Close: the stitch being made. Far: the whole piece, held level.
     const all = Math.min(rows * ROW + 2.6, 110), length = lerp(Math.min(all, 13), all, finished); // a finished piece is shown whole
-    const fit = lerp(Math.max(close[2] / aspect, 5), Math.max((this.stitches + 3) / aspect, length + 1.6), far);
+    const fit = lerp(closeFit(close[2], aspect), Math.max((this.stitches + 3) / aspect, length + 1.6), far);
     const middle = needle.tip[1] + (centre - needle.tip[0]) * slope - length / 2 + 0.9;
-    const x = lerp(close[0], centre + 0.35 + slope * (length / 2 - 0.9), far), y = lerp(close[1], middle, far);
+    const x = lerp(close[0], centre + 0.35 + slope * (length / 2 - 0.9), far), y = lerp(close[1] - this.lower, middle, far);
     const distance = fit / 2 / Math.tan((this.camera.fov * Math.PI) / 360);
     this.camera.aspect = aspect;
     this.camera.up.set(-slope * far, 1, 0).normalize();
@@ -265,7 +314,7 @@ export class Scene {
       cam.updateProjectionMatrix();
     }
     // Rows far below the screen cost nothing. rows[0] is the cast-on edge.
-    const visible = Math.ceil((fit * 0.75) / ROW) + 2;
+    const visible = Math.ceil((fit * 0.75 + this.lower) / ROW) + 2;
     this.rows.forEach((row, i) => { row.visible = this.rows.length - Math.max(1, i) < visible; });
   }
 }

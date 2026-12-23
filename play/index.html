@@ -6,27 +6,31 @@
 <title>織一針 · Knitflix</title>
 <!-- Feel test: not linked from the app and kept out of search until it is a real game. -->
 <meta name="robots" content="noindex">
-<meta name="theme-color" content="#fbf0ff">
+<meta name="theme-color" content="#FAF5EA">
+<script src="/assets/js/look.js"></script>
 <link rel="icon" href="/assets/icons/icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+HK:wght@400;500;700;900&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="./tokens.css">
+<link href="https://fonts.googleapis.com/css2?family=Chiron+GoRound+TC:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/css/tokens.css">
 <link rel="stylesheet" href="./play.css">
 </head>
 <body>
+<div id="sky" aria-hidden="true"></div>
 <canvas id="stage" aria-hidden="true"></canvas>
 <svg id="guide" aria-hidden="true"></svg>
 
 <header id="top">
-  <a id="back" class="sq" href="/app/" aria-label="返回工具箱"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M5 2h2v1H6v1H5v1h6v2H5v1h1v1h1v1H5V9H4V8H3V7H2V5h1V4h1V3h1z"/></svg></a>
-  <div class="where"><h1 id="title">織一針</h1><p id="count" aria-live="polite"></p></div>
+  <a id="back" href="/app/" aria-label="返回工具箱"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5L8 12L15 19"/></svg><svg id="logo" width="118" height="44" viewBox="0 0 118 44" aria-hidden="true"></svg></a>
   <div class="tools">
-  <button id="show" class="sq" type="button" aria-label="示範一針"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 2h1V1h4v1h1v3H8v1H7v2H5V5h1V4h1V3H5v1H3zM5 9h2v2H5z"/></svg></button>
-  <button id="mute" class="sq" type="button" aria-label="關聲" aria-pressed="false"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M1 4h2V3h1V2h2v8H4V9H3V8H1z"/><path class="waves" d="M8 4h1v4H8zM10 2h1v8h-1z"/></svg></button>
+    <button id="show" type="button" aria-label="示範一針"><svg class="icon" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 9A4 4 0 1 1 13.7 12.6C12.6 13.2 12 13.8 12 15.2M12 19.1V19.2"/></svg></button>
+    <button id="mute" type="button" aria-label="關聲" aria-pressed="false"><svg class="icon" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5V14.5H7.5L12 18.5V5.5L7.5 9.5Z"/><path class="on" d="M15.5 9.3A4 4 0 0 1 15.5 14.7M18 6.8A7.5 7.5 0 0 1 18 17.2"/><path class="off" d="M16 9.8L20.4 14.2M20.4 9.8L16 14.2"/></svg></button>
+    <button id="lookBtn" type="button"></button>
   </div>
 </header>
+<div class="where"><h1 id="title">織一針</h1><p id="count" aria-live="polite"></p></div>
 
+<svg id="hill" aria-hidden="true"></svg>
 <section id="pad">
   <div id="guidePanel">
     <ol id="moves"></ol>
@@ -47,13 +51,14 @@
 
 <div id="area"></div>
 <div id="feel" aria-live="polite"><p id="feelWord"></p><div class="scale"><i></i><i></i><i></i><b id="feelMark"></b></div></div>
-<button id="look" type="button" aria-pressed="false"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1h5v1h2v2h1v4h-1v2H8v1H4v-1h4V9h1V4H8V3H4v1h1v1h1v1H1V1h1v1h1z"/></svg><span id="lookWord"></span></button>
+<button id="look" type="button" aria-pressed="false"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12A7.5 7.5 0 1 0 7 6.4L4.5 8.8M4.5 4.5V8.8H8.8"/></svg><span id="lookWord"></span></button>
 <button id="undo" type="button" hidden></button>
 <div id="next"><button id="sideBtn" type="button" hidden></button><button id="mainBtn" type="button"></button></div>
 <div id="shelf" hidden></div>
 
 <p id="failed" role="alert" hidden></p>
 <output id="speed" hidden></output>
+<script src="/assets/js/art.js"></script>
 <script type="module" src="./src/main.js"></script>
 </body>
 </html>

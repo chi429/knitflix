@@ -6,23 +6,9 @@ const STEPS = 28;
 const TAG_AT = { in: [-30, -24], wrap: [14, 32], pull: [-48, 12] }; // the word "back" or "front", beside the arrow's end
 const MOVES = ['in', 'wrap', 'pull', 'off', 'place', 'over', 'tug'];
 
-// A pixel hand. # = outline, o = inside; the fingertip is at the top.
-const HAND = `
-...##......
-..#oo#.....
-..#oo#.....
-..#oo#.....
-..#oo###...
-..#oo#oo##.
-###oo#oo#o#
-#oo#oooooo#
-#ooooooooo#
-.#oooooooo#
-..#ooooooo#
-..#oooooo#.
-...#ooooo#.
-...#######.`.trim().split('\n');
-const PIXEL = 3, TIP = [3.5 * PIXEL, 0];
+// A pointing hand; the fingertip is at TIP.
+const HAND = 'M7 24V5A3.8 3.8 0 0 1 14.6 5V17.6A3.4 3.4 0 0 1 21.2 18.4A3.3 3.3 0 0 1 27.2 19.6A3.1 3.1 0 0 1 32.5 21.8V30C32.5 37 28 41.5 21 41.5C15.5 41.5 12.5 39.2 9.7 34.9L3.4 28.4A3.3 3.3 0 0 1 7 23.4ZM14.6 17.6V24M21.2 18.4V24M27.2 19.6V24';
+const TIP = [10.8, 1.4];
 
 const make = (tag, cls, parent) => {
   const el = document.createElementNS(NS, tag);
@@ -49,10 +35,7 @@ export class Guide {
     make('circle', 'g-ring-out', this.ring).setAttribute('r', 17);
     make('circle', 'g-ring-in', this.ring).setAttribute('r', 17);
     this.hand = make('g', 'g-hand', svg);
-    for (const [mark, cls] of [['#', 'g-hand-ink'], ['o', 'g-hand-skin']]) {
-      make('path', cls, this.hand).setAttribute('d', HAND.flatMap((line, y) => [...line].map((c, x) => (
-        c === mark ? `M${x * PIXEL} ${y * PIXEL}h${PIXEL}v${PIXEL}h-${PIXEL}z` : ''))).join(''));
-    }
+    make('path', 'g-hand-line', this.hand).setAttribute('d', HAND);
     this.routes = null;
   }
 
@@ -102,8 +85,8 @@ export class Guide {
     if (!offset) return;
     this.tagText.textContent = move === 'in' ? this.words.back : this.words.front;
     this.tag.setAttribute('transform', `translate(${(end[0] + offset[0]).toFixed(1)} ${(end[1] + offset[1]).toFixed(1)})`);
-    const width = this.tagText.getComputedTextLength() + 14;
-    for (const [k, v] of Object.entries({ x: -width / 2, y: -12, width, height: 24 })) this.tagBox.setAttribute(k, v);
+    const width = this.tagText.getComputedTextLength() + 18;
+    for (const [k, v] of Object.entries({ x: -width / 2, y: -12, width, height: 24, rx: 12 })) this.tagBox.setAttribute(k, v);
   }
 
   #placeHand(x, y) { this.hand.style.transform = `translate(${x - TIP[0]}px, ${y - TIP[1]}px)`; }

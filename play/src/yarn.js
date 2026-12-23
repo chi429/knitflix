@@ -19,6 +19,16 @@ export const fabric = {
 const calm = { value: 1 };
 export const setCalm = (v) => { calm.value = v; };
 
+/** What the paler yarn fades into, and how yarn behind a needle shows through it: lighter on dark wood, darker on pale wood. */
+const LOOKS = { day: { pale: '#f3e2c8', fade: 1, through: [0.12, 1] }, night: { pale: '#41281f', fade: 1.5, through: [0, 0.55] } };
+const pale = { value: new THREE.Color(LOOKS.day.pale) }, fade = { value: 1 };
+let through = LOOKS.day.through;
+export function setLook(look) {
+  pale.value.set(LOOKS[look].pale);
+  fade.value = LOOKS[look].fade;
+  through = LOOKS[look].through;
+}
+
 // Same formula as hang() in paths.js.
 const HANG = /* glsl */`
   uniform vec4 uLeft, uRight; uniform vec3 uPlace; uniform vec2 uLevel;
@@ -69,7 +79,7 @@ export function dye({ wool, fuzz, edge, hidden }, colour) {
   wool.color.copy(colour);
   fuzz.color.copy(colour).lerp(WHITE, 0.45);
   edge.color.copy(colour).multiplyScalar(0.2);
-  hidden.color.copy(colour).multiplyScalar(0.6);
+  hidden.color.copy(colour).lerp(WHITE, through[0]).multiplyScalar(through[1]);
 }
 const WHITE = new THREE.Color('#ffffff');
 
@@ -83,20 +93,21 @@ export function yarnMaterials(colour) {
     m.onBeforeCompile = (shader) => {
       if (hung) hangShader(shader);
       shader.uniforms.uCalm = calm;
+      Object.assign(shader.uniforms, { uPale: pale, uFade: fade });
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nattribute vec3 shade; varying vec3 vShade;')
         .replace('#include <uv_vertex>', `#include <uv_vertex>\nvShade = vec3(shade.x, shade.y${hung ? ' * uPlace.x' : ''}, shade.z);`);
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vShade; uniform float uCalm;')
+        .replace('#include <common>', '#include <common>\nvarying vec3 vShade; uniform float uCalm, uFade; uniform vec3 uPale;')
         .replace('#include <color_fragment>', `#include <color_fragment>
           float crevice = smoothstep(0.0, 0.75, vShade.x);
           float front = smoothstep(-0.30, 0.16, vShade.y);
-          diffuseColor.rgb *= mix(vec3(0.52, 0.36, 0.46), vec3(1.0), crevice * mix(mix(0.5, 0.86, clamp(vShade.z, 0.0, 1.0)), 1.0, front));`)
+          diffuseColor.rgb *= mix(vec3(0.50, 0.33, 0.30), vec3(1.0), crevice * mix(mix(0.5, 0.86, clamp(vShade.z, 0.0, 1.0)), 1.0, front));`)
         .replace('#include <opaque_fragment>', `
           float rim = pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 2.2);
           outgoingLight += diffuseColor.rgb * rim * 0.42; // light caught in the fuzz
           float calm = uCalm * (1.0 - clamp(vShade.z, 0.0, 1.0));
-          outgoingLight = mix(outgoingLight, vec3(0.86, 0.78, 0.93), calm * ${hung ? '0.5' : '0.34'});
+          outgoingLight = mix(outgoingLight, uPale, calm * uFade * ${hung ? '0.5' : '0.34'});
           #include <opaque_fragment>`);
     };
     m.customProgramCacheKey = () => `wool-${hung}`;

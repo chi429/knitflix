@@ -1,8 +1,9 @@
 // The knitting game: touch in, stitches out.
 import { Knitting, SIZES, evenness } from './stitches.js';
 import { traceStep, isTug, TUG_WAY } from './trace.js';
-import { Scene, COLOURS, CASTING } from './scene.js';
+import { Scene, SWATCHES, CASTING_SWATCH, PHOTO_STYLE } from './scene.js';
 import { Guide } from './guide.js';
+import { drawBackdrop } from './backdrop.js';
 import { smooth, REACH } from './paths.js';
 import { TEXT } from './text.js';
 import * as store from './store.js';
@@ -153,11 +154,11 @@ function drawCoach() {
 }
 
 function drawCount() {
-  const { phase, row, done, stitches } = work, mine = COLOURS[row % 2], other = COLOURS[(row + 1) % 2];
+  const { phase, row, done, stitches } = work, mine = SWATCHES[row % 2], other = SWATCHES[(row + 1) % 2];
   const name = phase === 'cast' ? t.casting : phase === 'knit' ? t.row(row) : t.binding;
   $('count').textContent = screen === 'start' ? t.start : screen === 'piece' ? t.size(stitches, row - 1) : `${name} · ${done}/${stitches}`;
-  document.body.style.setProperty('--new', phase === 'cast' ? CASTING : mine);
-  document.body.style.setProperty('--old', phase === 'cast' ? COLOURS[0] : other);
+  document.body.style.setProperty('--new', phase === 'cast' ? CASTING_SWATCH : mine);
+  document.body.style.setProperty('--old', phase === 'cast' ? SWATCHES[0] : other);
 }
 
 // ── THE PANELS BETWEEN ROWS ─────────────────────────────────────────────────
@@ -221,7 +222,7 @@ function drawStart() {
       img.alt = '';
       b.append(img);
     } else b.textContent = `${p.data.stitches}×${p.data.row - 1}`;
-    b.onclick = () => { viewing = { ...p, seen: true }; show(Knitting.load(p.data)); };
+    b.onclick = () => { viewing = { ...p, seen: true, photo: p.style === PHOTO_STYLE ? p.photo : null }; show(Knitting.load(p.data)); };
     return b;
   }));
 }
@@ -310,16 +311,18 @@ function tickFrame(now) {
   }, u, turn, pullShown);
   measure(performance.now() - started, now);
   if (work.phase === 'done' && ending === 1 && viewing && !viewing.photo && scene.pull === 1 && !swinging && view.yaw === 0) {
-    viewing.photo = scene.photo(152, '#f6ecff');
+    viewing.photo = scene.photo(152, '#F1E8D8');
     const { id, made, data, photo } = viewing;
-    store.keepPiece({ id, made, data, photo });
+    store.keepPiece({ id, made, data, photo, style: PHOTO_STYLE });
   }
 
   const front = screen === 'knit' && !free && !swinging && scene.pull === 0 && scene.binding === wide;
   if (!guide.routes && front && turning === null) {
     guide.measure((p) => scene.project(p));
-    const [fx, fy] = scene.project([0.35, -1.75, 0]);
-    const tag = $('feel'), button = $('look'), beside = fy + tag.offsetHeight > button.offsetTop - 8;
+    const tag = $('feel'), button = $('look'), lowest = $('stage').offsetHeight - tag.offsetHeight - 12;
+    let [fx, fy] = scene.project([0.35, -1.75, 0]);
+    fy = Math.min(fy, lowest); // never over the panel
+    const beside = fy + tag.offsetHeight > button.offsetTop - 8;
     const x = beside ? Math.min(fx, button.offsetLeft - tag.offsetWidth / 2 - 10) : fx;
     tag.style.transform = `translate(${x.toFixed(0)}px, ${fy.toFixed(0)}px)`;
     const [a, b] = [scene.project([0, 0, 0]), scene.project([1, 0, 0])];
@@ -623,9 +626,27 @@ function drawMute() {
 }
 $('mute').addEventListener('click', () => { muted = !muted; store.set('knitflix_play_muted', muted ? '1' : '0'); drawMute(); });
 
+// ── DAY AND NIGHT ───────────────────────────────────────────────────────────
+
+const { LOOK } = window; // shared with the app: the clock decides, the button overrides it until the next change
+function drawLook() {
+  $('lookBtn').setAttribute('aria-label', LOOK.get() === 'day' ? t.toNight : t.toDay);
+  scene?.dress(LOOK.get());
+  drawRound();
+  wakeUp();
+}
+function drawRound() {
+  const { width, height } = $('stage').getBoundingClientRect(), top = $('top').getBoundingClientRect().bottom;
+  if (width) drawBackdrop(width, height, top, top + (height - top) * 0.5);
+}
+$('lookBtn').addEventListener('click', () => { LOOK.set(LOOK.get() === 'day' ? 'night' : 'day'); drawLook(); });
+const followClock = () => { if (LOOK.tick()) drawLook(); };
+setInterval(followClock, 60000);
+
 // ── SIZE AND SPEED ──────────────────────────────────────────────────────────
 
 function resize() {
+  drawRound();
   const { width, height } = $('stage').getBoundingClientRect();
   if (!scene || !width) return;
   const top = $('top').getBoundingClientRect().bottom;
@@ -639,7 +660,7 @@ function resize() {
   tickFrame(last);
 }
 new ResizeObserver(resize).observe($('stage'));
-document.addEventListener('visibilitychange', () => { if (!document.hidden) wakeUp(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { followClock(); wakeUp(); } });
 
 // Open the page with ?fps to see how smoothly it runs on this device.
 const showSpeed = new URLSearchParams(location.search).has('fps');
@@ -657,6 +678,7 @@ function measure(cost, now) {
 }
 
 drawMute();
+drawLook();
 const saved = store.loadWork();
 if (saved) show(saved); else toStart();
 if (scene && work.waiting) scene.pull = 1;

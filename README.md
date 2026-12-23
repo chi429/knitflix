@@ -27,7 +27,7 @@ Site: `knitflix.gracelee.me` (Vercel, deploys from `main`).
 - `play/index.html`: the knitting game at `/play/` (not linked from the app yet, `noindex`)
 - `knitflix.html`: redirect for the legacy URL
 - `public/`: served as-is at the domain root (no bundling — the scripts are classic, not modules)
-  - `assets/css/tokens.css`: colours and type, with the day and night looks (the knitting game has its own `play/tokens.css`)
+  - `assets/css/tokens.css`: colours and type, with the day and night looks, shared with the knitting game
   - `assets/css/app.css`: app styles (components)
   - `assets/js/look.js`: day/night look (日織夜織). Day is 6:00 to 18:00; the header button overrides it until the next change
   - `assets/js/art.js`: the drawings (logo, sky, hills, yarn, sheep). Each tool registers its picture in `SCENES`
@@ -160,6 +160,7 @@ A feel test: 12 stitches, knit stitch only, turning at the end of each row. Thre
 - `play/src/stitches.js`: the rules (moves, rows, tension). A piece is cast on (knitted cast-on), knitted, bound off and fastened; `save()` and `load()` turn it into plain data and back. A new stitch is loose until you pull the yarn; pulling is optional. `trace.js`: how a thumb movement becomes progress.
 - `play/src/paths.js`: where the needles and every loop of yarn are at any instant. Plain maths, no 3D. The stitch being made is kept under tension (`tighten`), so it lies smooth round the needles.
 - `play/src/yarn.js`, `scene.js`: yarn, needles, light and camera. Rows alternate between two colours, the stitch being made has a dark edge, and yarn behind a needle shows through it as dots, so you can tell front from back.
+- `play/src/backdrop.js`: the header's logo, the sky with its sun or moon, and the hills, drawn with the app's `art.js`. The day or night look is the app's own (`look.js`), so both always match.
 - `play/src/guide.js`: the arrow, grab ring and hand drawn on the knitting. Solid line = in front of the needles, dots = behind them. The arrow uses the same movement as the needle or yarn it belongs to.
 - `play/src/main.js`: the screens, touch (every step ends with a stop), turning the view and the demonstration stitch (first visit, or the `?` button). `text.js`: every word on the screen. `sound.js`: synthesised sounds.
 - `play/src/store.js`: the piece on the needles (saved after every step) and up to 24 finished pieces, in `localStorage`. Nothing leaves the device.

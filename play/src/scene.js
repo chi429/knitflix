@@ -2,27 +2,37 @@
 import * as THREE from 'three';
 import { picture, finishedRow, thread, needles, needleRadius, smooth, refine, PARTING, STRIDE, ROW, TAPER } from './paths.js';
 import { SIZES } from './stitches.js';
-import { Yarn, yarnMaterials, dye, fabric, setCalm, setDots } from './yarn.js';
+import { Yarn, yarnMaterials, dye, fabric, setCalm, setDots, setLook } from './yarn.js';
 
 // Rows take turns, so the loop you are making never has the colour of the loop it goes through.
-export const COLOURS = ['#f28fb2', '#6fb1f2'];
-// Casting on, both loops are the same yarn; the one you are making is drawn darker until it is on the needle.
-export const CASTING = '#d9588f';
-const DYES = COLOURS.map((c) => new THREE.Color(c)), CASTING_DYE = new THREE.Color(CASTING);
+// Terracotta is the app's yarn for rows knitted by day, marigold for rows knitted by night: 日織夜織.
+const COLOURS = ['#c9563a', '#ffb938'];
+// Casting on, both loops are the same yarn; the one you are making is drawn darker until it is on the needle,
+// or paler at night, when dark yarn would be lost against the sky.
+const CASTING = { day: new THREE.Color('#7c2a19'), night: new THREE.Color('#ffb48f') };
+// The same yarns as they come out under the light, for the swatches in the text.
+export const SWATCHES = ['#B1492C', '#F0AE2B'], CASTING_SWATCH = 'var(--casting)';
+export const PHOTO_STYLE = 2; // photos from before this look are taken again when the piece is opened
+const DYES = COLOURS.map((c) => new THREE.Color(c));
 const NEEDLE_LENGTH = Math.max(...SIZES) + 6;
 const CLOSE = [-0.3, 0.1, 4.3];     // middle and width of the close-up
 const CLOSE_BIND = [0.3, 0.0, 4.9]; // binding off happens further to the right
 const lerp = (a, b, t) => a + (b - a) * t;
 
-function bambooTexture() {
+// Needles that stand out from both yarns: dark walnut by day, pale blush wood by night.
+const WOODS = {
+  day: { base: '#6b3d2b', dark: '40,18,10', light: '214,150,112' },
+  night: { base: '#e6b0a1', dark: '150,84,70', light: '255,232,222' },
+};
+function woodTexture({ base, dark, light }) {
   const c = document.createElement('canvas');
   c.width = 64; c.height = 512;
   const g = c.getContext('2d');
-  g.fillStyle = '#e6c48c';
+  g.fillStyle = base;
   g.fillRect(0, 0, 64, 512);
   for (let i = 0; i < 260; i++) {
     const a = Math.abs(Math.sin(i * 91.7)), b = Math.abs(Math.sin(i * 37.3)), d = Math.abs(Math.sin(i * 12.9));
-    g.fillStyle = d > 0.45 ? `rgba(150,96,44,${0.05 + b * 0.14})` : `rgba(255,236,196,${0.08 + b * 0.18})`;
+    g.fillStyle = d > 0.45 ? `rgba(${dark},${0.05 + b * 0.14})` : `rgba(${light},${0.06 + b * 0.14})`;
     g.fillRect(a * 64, b * 512 - 120, 0.6 + d * 1.6, 90 + a * 300);
   }
   const t = new THREE.CanvasTexture(c);
@@ -61,7 +71,7 @@ export class Scene {
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(26, 1, 0.5, 600); // a big piece is seen from far away
 
-    this.scene.add(new THREE.HemisphereLight('#fff6fb', '#c39fc4', 1.7));
+    this.scene.add(new THREE.HemisphereLight('#fff9f0', '#c9a08a', 1.7));
     const key = new THREE.DirectionalLight('#fff0dc', 2.9);
     key.position.set(-4, 7, 8);
     key.castShadow = true;
@@ -69,7 +79,7 @@ export class Scene {
     key.shadow.radius = 4;
     key.shadow.normalBias = 0.03;
     Object.assign(key.shadow.camera, { left: -5.5, right: 5.5, top: 4.5, bottom: -6.5, near: 1, far: 26 });
-    const back = new THREE.DirectionalLight('#d5e2ff', 1.3);
+    const back = new THREE.DirectionalLight('#ffe9d2', 1.3);
     back.position.set(5, 4, -5);
     this.scene.add(key, back);
     this.key = key;
@@ -82,9 +92,10 @@ export class Scene {
     this.pivot.add(this.work);
     this.scene.add(this.pivot);
 
-    const bamboo = new THREE.MeshPhysicalMaterial({ map: bambooTexture(), roughness: 0.42, clearcoat: 0.35, clearcoatRoughness: 0.4 });
-    this.free = needleMesh(bamboo);    // left needle; empty while the work turns
-    this.holding = needleMesh(bamboo); // right needle
+    this.woods = { day: woodTexture(WOODS.day), night: woodTexture(WOODS.night) };
+    this.wood = new THREE.MeshPhysicalMaterial({ map: this.woods.day, roughness: 0.42, clearcoat: 0.35, clearcoatRoughness: 0.4 });
+    this.free = needleMesh(this.wood);    // left needle; empty while the work turns
+    this.holding = needleMesh(this.wood); // right needle
     this.scene.add(this.free);
     this.work.add(this.holding);
 
@@ -101,6 +112,13 @@ export class Scene {
     this.pull = 0; // 0 = close to the stitch, 1 = the whole piece
     this.binding = 0; // 1 = the close-up for binding off
     this.view = { yaw: 0, pitch: 0 }; // looking from the side, or from above
+  }
+
+  /** 'day' or 'night': the needles, and what the yarn that is not being worked fades into. */
+  dress(look) {
+    this.wood.map = this.woods[look];
+    this.casting = CASTING[look];
+    setLook(look);
   }
 
   /** A new piece, or one that was knitted before. `rows` = the rows below the one on the needle. */
@@ -171,7 +189,7 @@ export class Scene {
     const mine = DYES[state.row % 2], other = DYES[(state.row + 1) % 2];
     const making = cast ? smooth(0.1, 0.7, u) * (1 - smooth(3.4, 3.95, u)) : 0;
     dye(this.dyes.below, cast ? DYES[0] : other);
-    dye(this.dyes.above, cast ? new THREE.Color().lerpColors(DYES[0], CASTING_DYE, making) : new THREE.Color().lerpColors(other, mine, state.fresh ?? 1));
+    dye(this.dyes.above, cast ? new THREE.Color().lerpColors(DYES[0], this.casting, making) : new THREE.Color().lerpColors(other, mine, state.fresh ?? 1));
     setCalm(1 - this.pull);
 
     const both = ending > 0.05 ? [] : [p.needles.left, p.needles.right];

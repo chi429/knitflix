@@ -633,7 +633,10 @@ function resize() {
   guide.routes = null;
   guide.rest(!!demo && !demo.all);
   beckonLater();
-  wakeUp();
+  // Changing the size wipes the picture: draw it again before the screen shows the gap.
+  cancelAnimationFrame(frame);
+  last = performance.now();
+  tickFrame(last);
 }
 new ResizeObserver(resize).observe($('stage'));
 document.addEventListener('visibilitychange', () => { if (!document.hidden) wakeUp(); });

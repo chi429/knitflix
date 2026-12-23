@@ -80,6 +80,49 @@ export function needles(u, neutral = 0) {
   return { left, right: { tip: at.slice(0, 3), dir: unit(at.slice(3)) } };
 }
 
+// Casting on: the new loop is lifted (`rise`), and the left needle draws back to let it in front, then goes through it.
+const PLACE_LEFT = [[3, 0.55], [3.3, -0.35], [3.45, -0.35], [3.75, 0.55], [4, 0.55]]; // x of its tip
+const PLACE_RIGHT = [
+  [3.00, -0.42, -0.42, 0.62, -0.95, 0.33, 0.10],
+  [3.35, -0.26, 0.21, 0.32, -0.68, 0.45, -0.42],
+  [3.60, -0.12, 0.46, -0.02, -0.60, 0.42, -0.62], // both needles are in the loop
+  [3.82, 0.46, 0.02, 0.66, -0.92, 0.36, 0.06],    // drawn out again, towards us
+  [4.00, 0.40, -0.16, 0.50, -1.00, 0.30, 0.12],
+];
+function placing(u) {
+  const x = keyframe(PLACE_LEFT, u)[0], { slope } = LEFT;
+  const dir = unit([1, slope, -0.08]), at = keyframe(PLACE_RIGHT, u);
+  return {
+    left: { tip: [x, slope * (x + 0.6), -0.05 - 0.08 * (x - LEFT.tip)], dir },
+    right: { tip: at.slice(0, 3), dir: unit(at.slice(3)) },
+  };
+}
+
+// Binding off: the left needle reaches into the older loop, lifts it over the newer one and lets go.
+//                w     tip x  y      z      direction towards the tip
+const OVER_LEFT = [
+  [0.00, 0.55, 0.414, -0.05, 1, 0.36, -0.08],
+  [0.14, 0.95, 0.55, 0.95, 1, 0.20, -0.10],  // in front of the newer loop
+  [0.30, 2.22, -0.05, 1.10, 1, 0.00, -0.12], // under the front of the older one
+  [0.40, 2.20, 0.30, 1.15, 1, 0.08, -0.10],
+  [0.50, 1.95, 0.84, 1.00, 1, 0.20, -0.04],  // lifted
+  [0.72, 0.52, 0.70, 0.72, 1, 0.32, 0.06],   // over the other loop and past the tip
+  [0.84, 0.36, 0.50, 0.30, 1, 0.36, 0.02],   // and out of it
+  [1.00, 0.55, 0.414, -0.05, 1, 0.36, -0.08],
+];
+const OVER_RIGHT = [
+  [0.00, 0.40, -0.16, 0.50, -1.00, 0.30, 0.12],
+  [0.30, 0.34, 0.06, 0.34, -1.00, 0.18, -0.10],
+  [0.60, 0.40, 0.02, 0.34, -1.00, 0.18, -0.10],
+  [1.00, 0.40, -0.16, 0.50, -1.00, 0.30, 0.12],
+];
+export const REACH = 0.3;  // up to here the left needle only gets into place
+const HOOK = 0.3;          // how far behind its tip it holds the loop
+function passing(w) {
+  const [l, r] = [keyframe(OVER_LEFT, w), keyframe(OVER_RIGHT, w)];
+  return { left: { tip: l.slice(0, 3), dir: unit(l.slice(3)) }, right: { tip: r.slice(0, 3), dir: unit(r.slice(3)) } };
+}
+
 /** Point on the needle's centre line at a given x. */
 export function onNeedle(needle, x) {
   return add(needle.tip, needle.dir, (x - needle.tip[0]) / needle.dir[0]);
@@ -164,6 +207,44 @@ function finished(x, foot, side, size, pose) {
   });
 }
 
+/** A stitch that is bound off: its loop lies along the edge and goes round the neck of the next one. */
+function bound(x, foot, side, size, pose, reach = 1) {
+  const k = 0.9 + 0.1 * size, to = (dx, up, z) => hang([x + side * dx, foot + up, side * z], pose);
+  return [
+    to(0.5, 0, -DEPTH), to(0.3, 0.12, 0.02), to(0.16, 0.24 * k, 0.24),
+    to(-0.2 * reach, 0.34 * k, 0.33), to(-0.62 * reach, 0.37 * k, 0.33), to(-1.02 * reach, 0.34 * k, 0.26),
+    to(-1.24 * reach, 0.33 * k, 0),
+    to(-1.02 * reach, 0.36 * k, -0.27), to(-0.6 * reach, 0.38 * k, -0.32), to(-0.12 * reach, 0.32 * k, -0.27),
+    to(-0.1, 0.2 * k, -0.12), to(-0.3, 0.1, -0.16),
+  ];
+}
+
+/** Binding off, 0..1: the older loop, from its place on the right needle over the newer one. */
+function lifted(w, x, foot, size, pose) {
+  const held = live(pose.right, x, foot, 1, size, pose), after = bound(x, foot, 1, size, pose);
+  const { left, right } = pose, c = onNeedle(left, w < REACH ? 2.22 - HOOK : left.tip[0] - HOOK), loop = RING * 1.02;
+  const near = onNeedle(right, Math.max(right.tip[0], Math.min(c[0] + 0.45, x)));
+  // Its two legs stay either side of the right needle and of the loop it passes over.
+  const past = smooth(0.54, 0.72, w), front = Math.max(near[2] + 0.8, c[2] + 0.2), rear = near[2] - 0.78;
+  const legX = lerp(x, c[0], 0.5), legY = lerp(foot, c[1], 0.5) - 0.12;
+  const end = lerp(-140, -198, smooth(0.5, 0.75, w)); // first over the right needle, later all the way round
+  const onLeft = [
+    held[0], mix(held[1], deep([legX + 0.5, legY - 0.3, front * 0.7]), 0.6), deep([legX + 0.1, legY, front]),
+    ...RING_KEYS.map((t) => deep(ring(left, c, lerp(18, end, t), 1, loop))),
+    deep([legX - 0.02, legY + 0.02, rear]), mix(held[11], deep([legX + 0.3, legY - 0.3, rear * 0.8]), 0.6),
+  ];
+  const grip = smooth(0.12, 0.28, w), fall = smooth(0.72, 1, w);
+  return held.map((p, i) => mix(mix(p, onLeft[i], grip), after[i], Math.max(fall, past * 0.12)));
+}
+
+/** Casting on: the middle of the new loop while it is lifted onto the left needle, u 3..4. */
+const RISE = [[3, 0.112, -0.605, 0.564], [3.32, 0.12, -0.02, 0.56], [3.5, 0.08, 0.2, 0.16], [3.72, 0, 0.18, -0.01], [4, 0, 0.05, -0.006]];
+const rise = (u) => keyframe(RISE, u);
+const swing = ([x, y, z], degrees) => { // about the vertical
+  const [c, s] = [Math.cos(degrees * DEG), Math.sin(degrees * DEG)];
+  return [x * c + z * s, y, z * c - x * s];
+};
+
 // ── THE WORKING YARN ────────────────────────────────────────────────────────
 
 const HAND = [1.15, 1.3, -1.25];
@@ -229,10 +310,14 @@ function yarnAngle(u) {
 
 export const PULL = [0.34, 0.8, -0.1]; // the way the yarn is pulled to tighten a stitch
 
-/** The thing being moved in each step: the needle's tip, or the yarn while wrapping and pulling (move 4). */
+const WHEN = { in: 0, wrap: 1, pull: 2, off: 3 };
+/** The thing being moved in each step: a needle's tip, the yarn, or the loop that is lifted. */
 export function handle(move, progress) {
-  if (move === 4) return add(HAND, PULL, progress);
-  return move === 1 ? hand(1 + progress) : needles(move + progress).right.tip;
+  if (move === 'tug') return add(HAND, PULL, progress);
+  if (move === 'wrap') return hand(1 + progress);
+  if (move === 'place') return add(rise(3 + progress), [0, 0.45, 0.1]);
+  if (move === 'over') return passing(lerp(REACH, 1, progress)).left.tip;
+  return needles(WHEN[move] + progress).right.tip;
 }
 
 const TAIL = 8;
@@ -315,11 +400,56 @@ function making(u, from, pose, foot, handAt, ball) {
   return wrapped.map((p, i) => (i >= 3 && i <= 9 ? p : mix(p, through[i], w)));
 }
 
+/** The same yarn while the finished loop goes onto the left needle, u 3..4. `gone` = how far the older loops have moved along. */
+function settling(u, pose, low, high, gone, handAt, ball) {
+  const at3 = needles(3), before = making(3, hang([0.5, low, DEPTH], pose), { ...pose, ...at3, shift: 0 }, high, handAt, ball);
+  const home = live(pose.left, 0, low, -1, LOOSE, pose);
+  const w = smooth(3.05, 3.62, u), last = smooth(3.55, 4, u), c3 = add(at3.right.tip, at3.right.dir, -0.56), c = rise(u);
+  const rest = ringCentre({ tip: [LEFT.tip, LEFT.slope * (LEFT.tip + 0.6), -0.05], dir: pose.left.dir }, 0);
+  rest[1] -= RING * (slack(LOOSE) - 1);
+  const loop = RING_KEYS.map((_, i) => {
+    const from = swing(add(flatten(before[3 + i]), c3, -1), -180 * w), to = add(flatten(home[3 + i]), rest, -1);
+    return mix(add(c, mix(from, to, w)), flatten(home[3 + i]), last);
+  });
+  const bow = 0.5 * Math.sin(Math.PI * w); // the legs swap sides: one in front, the other behind
+  const leg = (i, to, z) => deep(add(mix(flatten(before[i]), flatten(home[to]), w), [0, 0, z * bow]));
+  const base = hang([0.5, low, DEPTH], pose), start = hang([0.5 - gone, low, DEPTH], pose);
+  const resting = making(0, base, pose, high, handAt, ball), tail = [0, 5, 10, 13, 16, 17, 18, 19].map((i) => resting[i]);
+  return [
+    start,
+    leg(0, 1, 1), leg(1, 1, 1), leg(2, 2, 1),
+    ...loop.map(deep),
+    leg(10, 10, -0.4), leg(11, 11, -0.4),
+    ...tail.map((p, i) => mix(before[KEYS + i], p, w)),
+  ];
+}
+
+/** The yarn is cut and its end drawn through the last loop (at x = 1), f 0..1. */
+function ending(f, foot, pose, handAt, ball) {
+  const start = flatten(hang([0.5, foot, -DEPTH], pose)), y = pose.right.tip[1];
+  const by = (dx, dy, z) => [start[0] + dx, start[1] + dy, z];
+  const end = keyframe([
+    [0, ...ball], [0.2, 1.6, y + 1.7, -0.3], [0.42, 1.5, y - 0.05, 1.6], [0.62, ...by(0.45, 0.2, -1.4)],
+    [0.82, ...by(-0.5, 0.9, -1.2)], [1, ...by(-0.5, -1.7, -0.3)],
+  ], f);
+  const free = [0.2, 0.4, 0.6, 0.8].map((t) => strand(start, end, t));
+  // Round to the front, through the loop to the back, and off.
+  const through = [by(-0.32, 0.26, 0.12), by(-0.05, 0.75, 0.5), by(0.46, 0.42, 0.3), by(0.5, 0.36, -0.32)];
+  const hung = [by(-0.28, 0.22, 0.1), by(0.05, 0.5, 0.42), by(0.44, 0.38, 0.02), by(-0.02, -0.3, -0.42)];
+  const inHand = [strand(start, handAt, 0.3), strand(start, handAt, 0.65), mix(mix(strand(start, handAt, 0.82), mix(handAt, ball, 0.16), 0.5), handAt, 0.5), mix(handAt, ball, 0.2)];
+  const held = 1 - smooth(0, 0.15, f), w = (i) => smooth(0.2 + 0.09 * i, 0.4 + 0.09 * i, f), falls = smooth(0.8, 1, f);
+  const between = free.map((p, i) => mix(mix(mix(p, inHand[i], held), through[i], w(i)), hung[i], falls));
+  return [start, ...between, end].map(deep);
+}
+
 // ── THE WHOLE PICTURE ───────────────────────────────────────────────────────
 
 /**
  * @param work   { stitches, done, below: sizes of the row on the left needle, above: sizes made so far }
- *               (both in the order they were knitted)
+ *               (both in the order they were knitted), and one of
+ *               cast: true   casting on; `stitches` = loops on the left needle so far
+ *               bound: n     binding off; so many stitches have been passed over, `over` 0..1 = the next one is
+ *               ending: 0..1 the yarn is cut
  * @param u      0..4, how far the current stitch is
  * @param turn   { neutral: 0..1, angle } while the work is being turned
  * @param pull   0..1 while the yarn is pulled to tighten the last stitch
@@ -327,8 +457,10 @@ function making(u, from, pose, foot, handAt, ball) {
 export function picture(work, u, turn = { neutral: 0, angle: 0 }, pull = 0) {
   const { stitches: n, done } = work;
   taut = pull;
-  const shift = smooth(3, 4, u) * 0.5 + Math.max(0, u - 3) * 0.5; // the work moves along by one stitch
-  const pose = needles(u, turn.neutral);
+  const placed = work.cast && u > 3, over = work.over ?? 0;
+  // The work moves along by one stitch: to the right, or to the left while casting on.
+  const shift = placed ? -smooth(3, 3.36, u) : smooth(3, 4, u) * 0.5 + Math.max(0, u - 3) * 0.5;
+  const pose = placed ? placing(u) : over > 0 && over < 1 ? passing(over) : needles(u, turn.neutral);
   pose.shift = shift;
   pose.neutral = turn.neutral;
   pose.level = done === n ? 1 : 0;
@@ -347,11 +479,12 @@ export function picture(work, u, turn = { neutral: 0, angle: 0 }, pull = 0) {
   below.push(...startEdge(xOf(n - 1), low, -1));
   for (let col = n - 1; col >= 0; col--) {
     const x = xOf(col), size = work.below[n - 1 - col].size;
-    if (col > done) below.push(...focus(live(pose.left, x, low, -1, size, pose, 0, 0.26 * room), col === done + 1 ? smooth(3.5, 4, u) : 0));
+    if (col > done) below.push(...focus(live(pose.left, x, low, -1, size, pose, 0, 0.26 * room), col === done + 1 && !work.cast ? smooth(3.5, 4, u) : 0));
     else if (col < done) below.push(...finished(x, low, -1, size, pose));
     else {
-      const open = smooth(0.15, 0.8, u) * (1 - 0.35 * smooth(2.9, 3.2, u)) * (1 - smooth(3.1, 3.5, u));
-      const onIt = live(pose.left, Math.min(x, LEFT.tip + 0.2), low, -1, size, pose, open);
+      const open = smooth(0.15, 0.8, u) * (1 - 0.35 * smooth(2.9, 3.2, u)) * (1 - smooth(3.1, placed ? 3.36 : 3.5, u));
+      const onIt = live(pose.left, placed ? x : Math.min(x, LEFT.tip + 0.2), low, -1, size, pose, open);
+      if (placed) { below.push(...focus(onIt, 1 - smooth(3.5, 4, u))); continue; }
       const fallen = finished(x, low, -1, size, pose);
       const fall = smooth(3.62, 4, u); // once it is past the tip
       const drop = smooth(3.2, 3.5, u); // it falls behind the right needle, not over it
@@ -362,7 +495,7 @@ export function picture(work, u, turn = { neutral: 0, angle: 0 }, pull = 0) {
       below.push(...focus(tucked.map((p, i) => mix(p, fallen[i], fall)), 1 - smooth(3.5, 4, u)));
     }
   }
-  below.push(hang([xOf(0) + 0.5, low, DEPTH], pose));
+  if (n > done) below.push(hang([xOf(0) + 0.5, low, DEPTH], pose));
 
   // The row being made, from the right edge to the ball. It starts a little inside the
   // row below, so the two pieces of yarn read as one.
@@ -371,7 +504,14 @@ export function picture(work, u, turn = { neutral: 0, angle: 0 }, pull = 0) {
   const firstX = xOf(0);
   for (let col = 0; col < done; col++) {
     if (col === 0) { const edge = startEdge(firstX, high, 1); above.push(tuck(edge[0]), ...edge); }
-    above.push(...focus(live(pose.right, xOf(col), high, 1, work.above[col].size, pose), col === done - 1 ? 1 - smooth(0.1, 0.8, u) : 0));
+    const x = xOf(col), { size } = work.above[col], newest = col === done - 1 ? 1 - smooth(0.1, 0.8, u) : 0;
+    const last = work.bound === undefined ? -1 : work.bound; // stitches before this one lie along the edge
+    if (col < last) above.push(...focus(bound(x, high, 1, size, pose), 0));
+    else if (col === last && over > 0) above.push(...focus(lifted(over, x, high, size, pose), smooth(0, 0.12, over) * (1 - smooth(0.88, 1, over))));
+    else if (newest && work.ending > 0) {
+      const w = smooth(0.55, 0.85, work.ending), off = live(pose.right, x, high, 1, size, pose), knot = finished(x, high, 1, 0.8, pose);
+      above.push(...focus(off.map((p, i) => mix(p, knot[i], w)), 1));
+    } else above.push(...focus(live(pose.right, x, high, 1, size, pose), newest));
   }
   const toWork = ([x, y, z]) => { // the hand and the ball stay put while the work turns
     const [c, s] = [Math.cos(turn.angle), Math.sin(turn.angle)];
@@ -380,7 +520,13 @@ export function picture(work, u, turn = { neutral: 0, angle: 0 }, pull = 0) {
   const handAt = toWork(add(hand(u), PULL, pull)), ball = toWork(ballAt(u));
   const foot = hang([shift + 0.5, high, -DEPTH], pose);
   const lit = (keys) => keys.map((p) => [p[0], p[1], p[2], p[3], 1]);
-  if (done === 0) {
+  if (placed) {
+    above.push(...lit(settling(u, pose, low, high, -shift, handAt, ball)));
+  } else if (work.ending > 0) {
+    above.push(...lit(ending(work.ending, high, pose, handAt, ball)));
+  } else if (work.cast) {
+    above.push(...lit(making(u, hang([0.5, low, DEPTH], pose), pose, high, handAt, ball)));
+  } else if (done === 0) {
     const [edge, side] = startEdge(shift, high, 1);
     above.push(tuck(edge));
     const settle = smooth(0.45, 1, u);
@@ -390,11 +536,18 @@ export function picture(work, u, turn = { neutral: 0, angle: 0 }, pull = 0) {
   } else {
     above.push(...lit(making(u, foot, pose, high, handAt, ball)));
   }
+  if (work.cast) { // both pieces are one yarn: let them overlap a little, so the corner where they meet is round
+    const before = below.at(-2), after = placed ? mix(above[2], above[1], smooth(3.05, 3.62, u)) : above[1];
+    const along = unit(add(flatten(after), flatten(above[0]), -1));
+    below.push([...add(flatten(above[0]), along, 0.35), above[0][3], 1]);
+    above.unshift(mix(above[0], before, lerp(1, 0.25, smooth(1, 3, u))));
+  }
 
   return {
     needles: { left: pose.left, right: pose.right },
     hang: { left: pose.hangLeft, right: pose.hangRight },
     centre: done + shift - (n - 1) / 2, // x of the middle of the fabric
+    shift,
     low,
     below,
     above,

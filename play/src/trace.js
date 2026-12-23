@@ -4,7 +4,8 @@ import { handle, PULL } from './paths.js';
 
 const STEPS = 28;
 
-export const PATH = [0, 1, 2, 3].map((move) => {
+const NAMES = ['in', 'wrap', 'pull', 'off', 'place', 'over'];
+export const PATH = Object.fromEntries(NAMES.map((move) => {
   const points = Array.from({ length: STEPS + 1 }, (_, i) => {
     const [x, y] = handle(move, i / STEPS);
     return [x, -y];
@@ -13,8 +14,8 @@ export const PATH = [0, 1, 2, 3].map((move) => {
   for (let i = 1; i < points.length; i++) {
     at.push(at[i - 1] + Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]));
   }
-  return { points, at, length: at.at(-1) };
-});
+  return [move, { points, at, length: at.at(-1) }];
+}));
 
 /** Position on the path, and the direction to go from there. */
 export function pathPoint(move, progress) {
@@ -37,22 +38,23 @@ const way = (x, y) => [x / Math.hypot(x, y), y / Math.hypot(x, y)];
 /** Which way the yarn is pulled. */
 export const TUG_WAY = way(PULL[0], -PULL[1]);
 const NEXT_WAY = (() => {
-  const { points } = PATH[0], [a, b] = [points[0], points.at(-1)];
+  const { points } = PATH.in, [a, b] = [points[0], points.at(-1)];
   return way(b[0] - a[0], b[1] - a[1]);
 })();
 /** After a stitch: is the thumb pulling the yarn, or starting the next stitch? Whichever way is closer. */
 export const isTug = (dx, dy) => dx * TUG_WAY[0] + dy * TUG_WAY[1] > dx * NEXT_WAY[0] + dy * NEXT_WAY[1];
 
 const LOOK_AHEAD = [0, 0.08, 0.16, 0.26]; // cutting a corner still counts
-const EASE = [1.2, 1.4, 1.2, 1.2];         // the wrap is a long way round, so it needs less thumb
+const EASE = { wrap: 1.4 };  // the wrap is a long way round, so it needs less thumb
 const CATCH_UP = 1.8;       // how fast a small thumb circle catches up on the curve...
 const CORNER = 7;         // ...and at a corner
 
 /**
  * How far a small finger movement (in guide units) pushes the current move.
  * Direction counts as well as distance, so big and small thumb circles both work.
+ * `following` is the move that comes next.
  */
-export function traceStep(move, progress, dx, dy) {
+export function traceStep(move, progress, dx, dy, following) {
   const size = Math.hypot(dx, dy);
   if (!size) return 0;
   const { length } = PATH[move];
@@ -62,10 +64,10 @@ export function traceStep(move, progress, dx, dy) {
   };
 
   let step = 0;
-  for (const ahead of LOOK_AHEAD) step = Math.max(step, along(move, progress + ahead) * size * EASE[move]);
+  for (const ahead of LOOK_AHEAD) step = Math.max(step, along(move, progress + ahead) * size * (EASE[move] ?? 1.2));
 
   // The thumb already points further round the curve: catch up with it.
-  if (move === 1) {
+  if (move === 'wrap') {
     for (let ahead = 0.1; ahead <= 0.4; ahead += 0.05) {
       if (progress + ahead <= 1 && along(move, progress + ahead) > 0.97) {
         step = Math.max(step, Math.min(ahead * length, size * CATCH_UP));
@@ -73,8 +75,7 @@ export function traceStep(move, progress, dx, dy) {
     }
   }
   // The thumb has turned the corner into the next move: finish this one.
-  if (progress > 0.4) {
-    const following = (move + 1) % PATH.length;
+  if (following && progress > 0.4) {
     const next = Math.max(along(following, 0.05), along(following, 0.2));
     if (next > 0.8 && next > along(move, progress) + 0.2) step = Math.max(step, size * CORNER);
   }

@@ -64,6 +64,15 @@ function fibreTexture() {
   return t;
 }
 
+/** Dye yarn that is being worked with. `colour` is a THREE.Color. */
+export function dye({ wool, fuzz, edge, hidden }, colour) {
+  wool.color.copy(colour);
+  fuzz.color.copy(colour).lerp(WHITE, 0.45);
+  edge.color.copy(colour).multiplyScalar(0.2);
+  hidden.color.copy(colour).multiplyScalar(0.6);
+}
+const WHITE = new THREE.Color('#ffffff');
+
 let fibres, shadow;
 export function yarnMaterials(colour) {
   fibres ??= fibreTexture();
@@ -202,12 +211,11 @@ export class Yarn extends THREE.Group {
     this.parts.lines = lines;
   }
 
-  /** Change to yarn of another colour. */
-  wear({ wool, fuzz, edge, hidden }) {
-    const { mesh, lines, extra } = this.parts;
-    mesh.material = wool;
-    lines.material = fuzz;
-    if (extra.length) { extra[0].material = hidden; extra[1].material = edge; }
+  /** Leave out the first samples. */
+  startAt(sample) {
+    const n = this.count, a = Math.max(0, Math.min(n - 1, sample));
+    this.surface.setDrawRange(a * PLIES * this.sides * 6, Math.max(0, n - 1 - a) * PLIES * this.sides * 6);
+    this.hair.setDrawRange(a * HAIRS * 4, (n - a) * HAIRS * 4);
   }
 
   /** samples: x, y, z, depth, focus for each point, along the yarn. */
@@ -263,8 +271,8 @@ export class Yarn extends THREE.Group {
       }
     }
     for (const a of [position, normal, uv, shade, this.hair.attributes.position]) a.needsUpdate = true;
-    this.surface.setDrawRange(0, Math.max(0, n - 1) * PLIES * SIDES * 6);
-    this.hair.setDrawRange(0, n * HAIRS * 4);
+    this.count = n;
+    this.startAt(0);
   }
 
   dispose() { this.surface.dispose(); this.hair.dispose(); }

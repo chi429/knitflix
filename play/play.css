@@ -48,7 +48,7 @@ body {
   padding: var(--s-4) var(--s-4) calc(var(--s-4) + var(--safe-b));
   background: var(--surface); border-top: 2px solid var(--ink);
 }
-#guidePanel { height: 100%; display: flex; flex-direction: column; align-items: center; gap: var(--s-2); transition: opacity 0.2s; }
+#guidePanel { height: 100%; display: flex; flex-direction: column; align-items: center; gap: var(--s-2); }
 #moves { display: flex; gap: 5px; list-style: none; padding: 0; }
 #moves li {
   padding: 5px 7px; font-size: 13px; font-weight: 700; line-height: 1.2; white-space: nowrap;
@@ -110,29 +110,65 @@ body {
 .is-turning #look { visibility: hidden; }
 .looking #moves { opacity: 0.35; }
 
-#rowEnd {
-  position: absolute; left: var(--s-4); right: var(--s-4); top: var(--s-4);
-  text-align: center; opacity: 0; transition: opacity 0.25s; pointer-events: none;
+/* Between rows, and before the first one */
+#guidePanel, #rowEnd, #start { visibility: hidden; opacity: 0; transition: opacity 0.25s; }
+[data-screen="knit"] #guidePanel, [data-screen="wait"] #rowEnd, [data-screen="ending"] #rowEnd, [data-screen="piece"] #rowEnd, [data-screen="start"] #start { visibility: visible; opacity: 1; }
+#rowEnd, #start { position: absolute; left: var(--s-4); right: var(--s-4); top: var(--s-4); text-align: center; }
+#rowDone { font-size: 22px; font-weight: 900; line-height: 1.35; }
+#rowFeel { font-size: 15px; line-height: 1.5; margin-top: 2px; color: var(--ink2); }
+#next {
+  position: absolute; z-index: 2; left: 50%; bottom: calc(var(--s-4) + var(--safe-b)); transform: translateX(-50%);
+  width: min(100% - 32px, 400px); display: none; gap: var(--s-3);
 }
-#rowDone { font-size: 22px; font-weight: 900; }
-#rowFeel { font-size: 15px; margin-top: 4px; color: var(--ink2); }
-#turnBtn {
-  position: absolute; z-index: 2; left: 50%; bottom: calc(var(--s-4) + var(--safe-b));
-  width: min(100% - 32px, 360px); min-height: 52px; transform: translateX(-50%);
-  font: 700 16px var(--font-ui); color: var(--ink);
-  background: var(--iris); border: 2px solid var(--ink); border-radius: 0;
-  box-shadow: 4px 4px 0 rgba(51, 34, 68, 0.18); cursor: pointer;
-  visibility: hidden;
+[data-screen="wait"] #next, [data-screen="piece"] #next { display: flex; }
+.is-turning #next, .is-turning #rowEnd { visibility: hidden; opacity: 0; }
+#next button {
+  flex: 1; min-height: 52px; padding: 0 10px; font: 700 16px var(--font-ui); color: var(--ink);
+  border: 2px solid var(--ink); border-radius: 0; background: var(--iris); box-shadow: 4px 4px 0 rgba(51, 34, 68, 0.18); cursor: pointer;
 }
-#turnBtn:active { transform: translate(calc(-50% + 2px), 2px); box-shadow: 2px 2px 0 rgba(51, 34, 68, 0.18); }
-.row-done #guidePanel { opacity: 0; }
-.row-done #rowEnd { opacity: 1; }
-.row-done #turnBtn { visibility: visible; }
-.row-done.is-turning #rowEnd { opacity: 0; }
-.row-done.is-turning #turnBtn { visibility: hidden; }
+#next #sideBtn { flex: 0 1 34%; background: #eee3fb; border-color: transparent; box-shadow: none; }
+#next button:active { transform: translate(2px, 2px); box-shadow: none; }
+#next #sideBtn.sure, #undo.sure { background: #ffd9e2; color: #8f1240; }
+
+#undo {
+  position: absolute; z-index: 2; left: var(--s-4); bottom: calc(var(--pad-h) + var(--s-3)); min-height: 44px; padding: 0 12px;
+  font: 500 14px var(--font-ui); color: var(--ink2); background: rgba(255, 255, 255, 0.82); border: 0; border-radius: 0; cursor: pointer;
+  display: none;
+}
+[data-screen="wait"] #undo:not([hidden]) { display: block; }
+.is-turning #undo { visibility: hidden; }
+
+#start h2 { font-size: 17px; font-weight: 900; line-height: 1.35; }
+#sizes { display: flex; justify-content: center; gap: 10px; margin: 10px auto 8px; max-width: 400px; }
+#sizes button {
+  flex: 1; min-height: 60px; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.25;
+  font: 500 13px var(--font-ui); color: var(--ink2); background: #eee3fb; border: 0; border-radius: 0; cursor: pointer;
+}
+#sizes b { font-size: 21px; font-weight: 900; color: var(--ink); font-variant-numeric: tabular-nums; }
+#sizes button:active { background: var(--iris); }
+#askNote { font-size: 14px; line-height: 1.4; color: var(--ink2); }
+
+#rest {
+  margin-top: -4px; min-height: 36px; padding: 0 12px; font: 700 14px var(--font-ui); color: #5a21c4; background: #eee3fb;
+  border: 0; border-radius: 0; cursor: pointer; position: relative; z-index: 2;
+}
+#rest[hidden], #coach:empty { display: none; }
+
+/* Finished pieces */
+#shelf {
+  position: absolute; z-index: 2; left: 0; right: 0; bottom: calc(var(--pad-h) + var(--s-3)); display: none; gap: var(--s-2);
+  padding: 4px var(--s-4); overflow-x: auto; scrollbar-width: none; touch-action: pan-x;
+}
+[data-screen="start"] #shelf:not([hidden]) { display: flex; }
+#shelf button { flex: none; width: 76px; height: 76px; padding: 0; font: 700 14px var(--font-ui); color: var(--ink); background: #f6ecff; border: 0; border-radius: 0; box-shadow: 0 0 0 2px #fff, 0 2px 8px rgba(51, 34, 68, 0.2); cursor: pointer; }
+#shelf img { display: block; width: 76px; height: 76px; object-fit: cover; pointer-events: none; }
+
+[data-screen="start"] #look, [data-screen="piece"] #look, [data-screen="ending"] #look { display: none; }
+body:not([data-screen="knit"]) #show { visibility: hidden; }
+[data-screen="piece"] #area { cursor: grab; }
 
 #failed { position: absolute; z-index: 4; inset: 30% var(--s-5) auto; padding: var(--s-4); background: var(--surface); border: 2px solid var(--ink); font-size: 15px; line-height: 1.6; }
-.no-3d #pad, .no-3d #area, .no-3d #guide, .no-3d #show, .no-3d #look, .no-3d #feel { display: none; }
+.no-3d #pad, .no-3d #area, .no-3d #guide, .no-3d #show, .no-3d #look, .no-3d #feel, .no-3d #next, .no-3d #shelf, .no-3d #undo { display: none; }
 #speed { position: absolute; z-index: 5; left: 0; right: 0; top: calc(72px + env(safe-area-inset-top, 0px)); text-align: center; font-size: 11px; font-variant-numeric: tabular-nums; pointer-events: none; }
 
-@media (prefers-reduced-motion: reduce) { #guidePanel, #rowEnd { transition: none; } .g-ring circle { animation: none; } }
+@media (prefers-reduced-motion: reduce) { #guidePanel, #rowEnd, #start { transition: none; } .g-ring circle { animation: none; } }

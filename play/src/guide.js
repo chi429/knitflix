@@ -3,7 +3,8 @@ import { handle } from './paths.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const STEPS = 28;
-const TAG_AT = [[-30, -24], [14, 32], [-48, 12], null, null]; // the word "back" or "front", beside the arrow's end
+const TAG_AT = { in: [-30, -24], wrap: [14, 32], pull: [-48, 12] }; // the word "back" or "front", beside the arrow's end
+const MOVES = ['in', 'wrap', 'pull', 'off', 'place', 'over', 'tug'];
 
 // A pixel hand. # = outline, o = inside; the fingertip is at the top.
 const HAND = `
@@ -31,7 +32,7 @@ const make = (tag, cls, parent) => {
 const join = (pts) => pts.map((p) => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ');
 
 /** Is this part of the movement behind the needles, as we look at them? */
-const isBehind = (move, progress, z) => (move === 1 ? progress < 0.52 : move < 3 && z < -0.05);
+const isBehind = (move, progress, z) => (move === 'wrap' ? progress < 0.52 : (move === 'in' || move === 'pull') && z < -0.05);
 
 export class Guide {
   constructor(svg, words) {
@@ -57,10 +58,10 @@ export class Guide {
 
   /** Where each movement runs on the screen. Needed again whenever the screen changes size. */
   measure(project) {
-    this.routes = [0, 1, 2, 3, 4].map((move) => Array.from({ length: STEPS + 1 }, (_, i) => {
+    this.routes = Object.fromEntries(MOVES.map((move) => [move, Array.from({ length: STEPS + 1 }, (_, i) => {
       const at = handle(move, i / STEPS);
       return [...project(at), isBehind(move, i / STEPS, at[2])];
-    }));
+    })]));
     this.move = null;
   }
 
@@ -99,7 +100,7 @@ export class Guide {
     const offset = TAG_AT[move];
     this.tag.style.display = offset ? '' : 'none';
     if (!offset) return;
-    this.tagText.textContent = move === 0 ? this.words.back : this.words.front;
+    this.tagText.textContent = move === 'in' ? this.words.back : this.words.front;
     this.tag.setAttribute('transform', `translate(${(end[0] + offset[0]).toFixed(1)} ${(end[1] + offset[1]).toFixed(1)})`);
     const width = this.tagText.getComputedTextLength() + 14;
     for (const [k, v] of Object.entries({ x: -width / 2, y: -12, width, height: 24 })) this.tagBox.setAttribute(k, v);
@@ -119,7 +120,7 @@ export class Guide {
     const frames = [{ transform: place(ahead[0]), opacity: 0, offset: 0 }, { transform: place(ahead[0]), opacity: 1, offset: 0.12 }];
     ahead.forEach((p, i) => { if (i) frames.push({ transform: place(p), opacity: 1, offset: 0.12 + 0.63 * (i / (ahead.length - 1)) }); });
     frames.push({ transform: place(ahead.at(-1)), opacity: 1, offset: 0.86 }, { transform: place(ahead.at(-1)), opacity: 0, offset: 1 });
-    this.waving = this.hand.animate(frames, { duration: move === 1 ? 2600 : 1900, iterations: Infinity });
+    this.waving = this.hand.animate(frames, { duration: move === 'wrap' || move === 'over' ? 2600 : 1900, iterations: Infinity });
   }
 
   /** Put the hand away, or keep it on the ring while it demonstrates. */

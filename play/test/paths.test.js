@@ -138,3 +138,88 @@ test('pulling the yarn makes the last loop smaller', () => {
   };
   assert.ok(height(LOOSE) > height(1) + 0.1 && height(1) >= height(TIGHT));
 });
+
+// ── CASTING ON, BINDING OFF, THE END ────────────────────────────────────────
+
+const FILMS = {
+  'casting on, 2nd loop': [4, (t) => picture({ cast: true, stitches: 1, done: 0, below: made(1), above: [] }, t)],
+  'casting on, 6th loop': [4, (t) => picture({ cast: true, stitches: 5, done: 0, below: made(5), above: [] }, t)],
+  'passing over, first': [1, (t) => picture({ stitches: N, done: 2, below: even(N), above: made(2), bound: 0, over: t }, 0)],
+  'passing over, later': [1, (t) => picture({ stitches: N, done: 7, below: even(N), above: made(7), bound: 5, over: t }, 0)],
+  'passing over, last': [1, (t) => picture({ stitches: N, done: N, below: even(N), above: made(N), bound: N - 2, over: t }, 0)],
+  'knitting while binding off': [4, (t) => picture({ stitches: N, done: 6, below: even(N), above: even(6), bound: 5 }, t)],
+  'the end': [1, (t) => picture({ stitches: N, done: N, below: even(N), above: even(N), bound: N - 1, ending: t }, 0)],
+};
+const near = (p) => Math.abs(p[0]) < 3.5;
+
+for (const [name, [length, film]] of Object.entries(FILMS)) {
+  const COUNT = name === 'the end' ? 120 : length * 40;
+  const pictures = Array.from({ length: COUNT + 1 }, (_, i) => film((i / COUNT) * length));
+
+  test(`${name}: nothing jumps`, () => {
+    let worst = [0];
+    for (let i = 1; i <= COUNT; i++) for (const row of ['below', 'above']) {
+      const [a, b] = [pictures[i - 1][row], pictures[i][row]];
+      if (a.length !== b.length) continue; // checked below, on the drawn yarn
+      a.forEach((p, k) => { const d = near(p) ? gap(p, b[k]) : 0; if (d > worst[0]) worst = [d, `${row} key ${k} of ${a.length}, ${((i / COUNT) * length).toFixed(3)}`]; });
+    }
+    assert.ok(worst[0] < 0.35, `moved ${worst[0].toFixed(3)}: ${worst[1]}`);
+  });
+
+  test(`${name}: the yarn is smooth, stays out of the needles and never bunches up`, () => {
+    const out = new Float32Array(STRIDE * 4000), LONG = 8, bad = [];
+    pictures.forEach((p, i) => {
+      const t = ((i / COUNT) * length).toFixed(3), both = name === 'the end' ? [] : [p.needles.left, p.needles.right];
+      for (const row of ['below', 'above']) {
+        if (p[row].length < 2) continue;
+        const count = thread(p[row], out, both, PARTING[row]);
+        const P = (k) => [out[k * STRIDE], out[k * STRIDE + 1], out[k * STRIDE + 2]];
+        for (let k = 1; k < count; k++) {
+          assert.ok(P(k).every(Number.isFinite));
+          const step = gap(P(k), P(k - 1));
+          if (step > 0.5) bad.push([step, `gap ${step.toFixed(2)} in ${row} at ${P(k).map((v) => v.toFixed(1))}, ${t}`]);
+          if (k >= LONG && out[k * STRIDE + 4] > 0.99 && out[(k - LONG) * STRIDE + 4] > 0.99) {
+            let long = 0;
+            for (let j = k - LONG; j < k; j++) long += gap(P(j), P(j + 1));
+            const open = gap(P(k), P(k - LONG)) / long;
+            if (open < 0.42) bad.push([1 - open, `folded to ${open.toFixed(2)} in ${row} at ${P(k - 4).map((v) => v.toFixed(1))}, ${t}`]);
+          }
+          for (const needle of both) {
+            const v = [0, 1, 2].map((c) => needle.tip[c] - P(k)[c]), s = v[0] * needle.dir[0] + v[1] * needle.dir[1] + v[2] * needle.dir[2];
+            const inside = s < 0 ? 0 : needleRadius(s) - Math.hypot(...[0, 1, 2].map((c) => v[c] - needle.dir[c] * s));
+            if (inside > 0.1) bad.push([inside, `${inside.toFixed(2)} inside a needle, ${row} at ${P(k).map((c) => c.toFixed(1))}, ${t}`]);
+          }
+        }
+      }
+    });
+    bad.sort((a, b) => b[0] - a[0]);
+    assert.equal(bad.length, 0, `${bad.length} rough spots, worst: ${bad[0]?.[1]}`);
+  });
+}
+
+test('each new part begins exactly where the last one ended', () => {
+  const same = (a, b, what, most = 0.06) => {
+    const out = [new Float32Array(STRIDE * 4000), new Float32Array(STRIDE * 4000)];
+    const lines = [a, b].map((p, i) => { // both rows as one piece of yarn, as they are seen
+      const all = [];
+      for (const row of ['below', 'above']) {
+        const n = p[row].length > 1 ? thread(p[row], out[i], [p.needles.left, p.needles.right], PARTING[row]) : 0;
+        for (let k = 0; k < n; k++) all.push([out[i][k * STRIDE], out[i][k * STRIDE + 1], out[i][k * STRIDE + 2]]);
+      }
+      return all.filter(near);
+    });
+    for (const [x, y] of [lines, [lines[1], lines[0]]]) {
+      let worst = [0];
+      for (const p of x) { const d = Math.min(...y.map((q) => gap(p, q))); if (d > worst[0]) worst = [d, p]; }
+      assert.ok(worst[0] < most, `${what}: ${worst[0].toFixed(3)} away at ${worst[1]?.map((v) => v.toFixed(2))}`);
+    }
+    for (const side of ['left', 'right']) assert.ok(gap(a.needles[side].tip, b.needles[side].tip) < 0.02, `${what}: ${side} needle`);
+  };
+  const cast = (n, u, below = made(n)) => picture({ cast: true, stitches: n, done: 0, below, above: [] }, u);
+  same(cast(4, 3), cast(4, 3.0001), 'lifting the loop', 0.12);
+  same(cast(4, 4, even(4)), cast(5, 0), 'after placing a loop', 0.19); // the yarn's radius: one covered corner
+  const bind = (done, extra, u = 0) => picture({ stitches: N, done, below: even(N), above: made(done), ...extra }, u);
+  same(bind(5, { bound: 3 }), bind(5, { bound: 3, over: 0.0001 }), 'reaching for the loop');
+  same(bind(5, { bound: 3, over: 0.9999 }), bind(5, { bound: 4, over: 0 }), 'after passing it over');
+  same(bind(N, { bound: N - 1 }), bind(N, { bound: N - 1, ending: 0.0001 }), 'cutting the yarn', 0.15);
+});

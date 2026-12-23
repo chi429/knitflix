@@ -1,77 +1,100 @@
-// The feel test: touch in, stitches out.
-import { Knitting, MOVES, evenness } from './stitches.js';
+// The knitting game: touch in, stitches out.
+import { Knitting, SIZES, evenness } from './stitches.js';
 import { traceStep, isTug, TUG_WAY } from './trace.js';
-import { Scene, COLOURS } from './scene.js';
+import { Scene, COLOURS, CASTING } from './scene.js';
 import { Guide } from './guide.js';
-import { smooth } from './paths.js';
+import { smooth, REACH } from './paths.js';
+import { TEXT } from './text.js';
+import * as store from './store.js';
 import * as sound from './sound.js';
 
-const STITCHES = 12;
-const TURN_SECONDS = 1.25;
+const TURN_SECONDS = 1.25, END_SECONDS = 3.4;
 const $ = (id) => document.getElementById(id);
-const store = {
-  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
-  set(k, v) { try { localStorage.setItem(k, v); } catch { /* private mode */ } },
-};
+const is = (name, on) => document.body.classList.toggle(name, on);
 
-const TEXT = {
-  zh: {
-    title: '織一針', back: '返回工具箱', mute: '關聲', unmute: '開聲',
-    row: (r) => `第 ${r} 行`, show: '示範一針', front: '前面', back2: '後面',
-    demo: '示範緊，撳一下就到你織', yours: '到你喇！喺邊度拖都得，跟住箭嘴方向',
-    in: '入針', wrap: '繞線', pull: '挑出', off: '脫針', tug: '拉線',
-    look: '轉角度', lookBack: '返去織', looking: '拖動畫面，轉去唔同角度睇下',
-    optional: '唔想拉？直接入下一針都得', again: '想再緊啲？可以再拉。啱就入下一針',
-    loose: '鬆咗啲', right: '啱啱好', tight: '緊咗啲',
-    hint: {
-      in: '右針穿入{old 舊線圈}，去到左針後面',
-      wrap: '{new 新毛線}由後面繞過右針針尖，返到前面',
-      pull: '右針帶住{new 新線圈}，拉返出嚟前面',
-      off: '右針向右移，{old 舊線圈}就會甩出左針',
-      tug: '拉一拉{new 新毛線}，睇下鬆緊啱唔啱',
-    },
-    done: (r) => `第 ${r} 行織好`, turn: '撥一下，反轉織片',
-    even: '好平均！', good: '幾平均，慢慢嚟。', lively: '鬆緊唔一，好有手織味。',
-    failed: '呢部機開唔到 3D 畫面。試下更新瀏覽器，或者用另一部手機。',
-  },
-  en: {
-    title: 'Knit one', back: 'Back to the toolkit', mute: 'Sound off', unmute: 'Sound on',
-    row: (r) => `Row ${r}`, show: 'Show me a stitch', front: 'front', back2: 'behind',
-    demo: 'Demo: touch to take over', yours: 'Your turn! Drag anywhere, the way the arrow goes',
-    in: 'In', wrap: 'Wrap', pull: 'Pull', off: 'Off', tug: 'Snug',
-    look: 'Turn view', lookBack: 'Back to knitting', looking: 'Drag to look from another angle',
-    optional: 'Happy as it is? Just start the next stitch', again: 'Pull again if you like, or start the next stitch',
-    loose: 'A bit loose', right: 'Just right', tight: 'A bit tight',
-    hint: {
-      in: 'Push the right needle into the {old old loop}, behind the left needle',
-      wrap: 'Take the {new new yarn} behind the right tip, then round to the front',
-      pull: 'Pull the {new new loop} through to the front',
-      off: 'Move right, and the {old old loop} slips off the left needle',
-      tug: 'Pull the {new new yarn} to set how tight the stitch is',
-    },
-    done: (r) => `Row ${r} done`, turn: 'Swipe to turn the work',
-    even: 'Lovely and even.', good: 'Nicely even.', lively: 'Some tight, some loose: properly handmade.',
-    failed: "This device can't show the 3D view. Try updating your browser, or another phone.",
-  },
-};
 const lang = store.get('knitflix_lang') === 'en' ? 'en' : 'zh';
 const t = TEXT[lang];
 document.documentElement.lang = lang === 'en' ? 'en' : 'zh-HK';
 document.title = `${t.title} · Knitflix`;
 $('back').setAttribute('aria-label', t.back);
 $('title').textContent = t.title;
-$('turnBtn').textContent = t.turn;
 $('show').setAttribute('aria-label', t.show);
+
+// ── STATE ───────────────────────────────────────────────────────────────────
+
+let work = null;         // the piece on the needles, or the finished one being looked at
+let screen = 'start';    // start | knit | wait | piece
+let viewing = null;      // the finished piece on screen: { id, made, data, photo }
+let shown = 0;           // what is drawn; follows work.total smoothly
+let turning = null;      // 0..1 while the work is being turned
+let turnTo = 'knit';     // what comes after the turn: another row, or binding off
+let settle = 0;          // 1 → 0 after a turn, while the right needle comes into place
+let fresh = 1;           // 0 → 1 while row 1 takes up its own colour
+let reach = 0;           // 0 → 1 while the left needle reaches into the loop it will pass over
+let ending = 0;          // 0 → 1 while the yarn is cut and drawn through the last loop
+let holding = false, from = null, unit = 100;
+let tugging = false;     // the yarn is being pulled right now
+let pullShown = 0;       // how far the hand is drawn, 0..1
+let looking = false;     // turning the view instead of knitting
+const view = { yaw: 0, pitch: 0 };
+let demo = null;         // { t, wait, all } while the game knits by itself
+let scene;
+
+try {
+  scene = new Scene($('stage'));
+} catch (e) {
+  console.error(e);
+  $('failed').textContent = t.failed;
+  $('failed').hidden = false;
+  document.body.classList.add('no-3d');
+}
+
+const save = () => { if (work && work.phase !== 'done') store.saveWork(work); };
+
+/** Put a piece on the screen: a new one, the one from last time, or a finished one. */
+function show(k, on) {
+  work = k;
+  const { phase, finished } = k;
+  // The row on the needle, and the one it hangs from, are drawn as they are knitted. The rest never changes.
+  scene?.reset(k.stitches, finished.slice(0, phase === 'done' ? -2 : -1));
+  shown = k.total;
+  turning = null;
+  settle = 0; fresh = 1; pullShown = 0; tugging = false;
+  reach = k.moveName === 'over' ? 1 : 0;
+  ending = phase === 'done' ? 1 : 0;
+  go(on ?? (k.waiting || phase === 'ends' ? 'wait' : phase === 'done' ? 'piece' : 'knit'));
+}
+
+function go(next) {
+  screen = next;
+  stopDemo();
+  if (looking) look(false);
+  document.body.dataset.screen = next;
+  shownMove = null;
+  if (guide.routes) guide.rest();
+  view.yaw = view.pitch = 0;
+  if (next === 'start') drawStart();
+  if (next === 'wait' || next === 'piece') drawPanel();
+  drawCount();
+  beckonLater();
+  wakeUp();
+}
 
 // ── WHAT TO DO NOW ──────────────────────────────────────────────────────────
 
 const guide = new Guide($('guide'), { front: t.front, back: t.back2 });
-const STEPS = [...MOVES, 'tug'], TUG = 4;
-const chips = STEPS.map((m, i) => {
-  const li = document.createElement('li');
-  li.textContent = `${i + 1} ${t[m]}`;
-  return $('moves').appendChild(li);
-});
+let steps = [], chips = [];
+function drawChips() {
+  const now = [...work.moves, ...(work.binding ? [] : ['tug'])];
+  if (now.join() === steps.join()) return;
+  steps = now;
+  chips = steps.map((m, i) => {
+    const li = document.createElement('li');
+    li.textContent = `${i + 1} ${t[m]}`;
+    return li;
+  });
+  $('moves').replaceChildren(...chips);
+}
 
 /** "{old the loop}" becomes words with a swatch in the colour of that yarn. */
 function say(el, text) {
@@ -87,17 +110,21 @@ function say(el, text) {
 
 let shownMove = null;
 function drawGuide(total) {
-  if (work.turning) { drawFeel(false); return; }
-  const now = Math.min(total, STITCHES * 4 - 1e-6), arrived = Math.abs(total - work.total) < 0.01;
-  let move = Math.floor(now % 4), progress = (now % 4) - move;
+  if (screen !== 'knit' || !work.moves.length) { drawFeel(false); return; }
+  const now = Math.min(total, work.end - 1e-6), arrived = Math.abs(total - work.total) < 0.01;
+  const { u } = work.at(now);
+  let move = work.moves[Math.min(work.moves.length - 1, Math.floor(u))], progress = u - Math.floor(u);
   // A finished stitch: first the yarn is pulled, then the next stitch can begin.
-  if (work.checking && arrived && (!work.pulled || tugging || work.done === STITCHES)) { move = TUG; progress = pullShown; }
+  if (work.checking && arrived && (!work.pulled || tugging || work.done === work.stitches)) { move = 'tug'; progress = pullShown; }
+  if (work.moveName === 'over' && arrived) { move = 'over'; progress = work.progress; }
   guide.draw(move, progress, !!demo);
   drawFeel(arrived);
   if (move === shownMove) return;
   shownMove = move;
-  chips.forEach((c, i) => { c.classList.toggle('on', i === move); c.classList.toggle('past', i < move); });
-  if (!looking) say($('hint'), t.hint[STEPS[move]]);
+  drawChips();
+  const at = steps.indexOf(move);
+  chips.forEach((c, i) => { c.classList.toggle('on', i === at); c.classList.toggle('past', i < at); });
+  if (!looking) say($('hint'), (work.phase === 'cast' && t.castHint[move]) || t.hint[move]);
   drawCoach();
 }
 
@@ -105,7 +132,7 @@ function drawGuide(total) {
 let felt = null;
 function drawFeel(arrived) {
   const on = work.checking && arrived && !looking && work.pulled > 0;
-  document.body.classList.toggle('feeling', on);
+  is('feeling', on);
   if (!on || !guide.routes) return;
   $('feelMark').style.left = `${work.pulled * 100}%`;
   if (felt === work.feel) return;
@@ -113,77 +140,150 @@ function drawFeel(arrived) {
   $('feelWord').textContent = t[felt];
 }
 
-let ownStitches = 0;     // made by hand, not by the demonstration
+let ownStitches = 0;     // made by hand since the page was opened
 function drawCoach() {
-  $('coach').textContent = looking ? '' : demo ? t.demo
-    : shownMove === TUG ? (ownStitches < 4 && work.done < STITCHES ? t.optional : '')
-    : work.checking && work.pulled ? (ownStitches < 4 ? t.again : '')
-    : ownStitches < 1 ? t.yours : '';
+  const left = work.stitches - work.done;
+  const help = screen === 'knit' && work.phase === 'cast' && work.done >= 4 && left > 1 && !looking && !demo;
+  $('rest').hidden = !help;
+  $('rest').textContent = help ? t.rest(left) : '';
+  $('coach').textContent = help || looking ? '' : demo ? t.demo
+    : shownMove === 'tug' ? (ownStitches < 4 && work.done < work.stitches ? t.optional : '')
+    : ownStitches < 1 ? t.yours
+    : work.checking && work.pulled && ownStitches < 4 ? t.again : '';
 }
 
 function drawCount() {
-  $('count').textContent = `${t.row(work.row)} · ${work.done}/${STITCHES}`;
-  document.body.style.setProperty('--new', COLOURS[work.row % 2]);
-  document.body.style.setProperty('--old', COLOURS[(work.row + 1) % 2]);
+  const { phase, row, done, stitches } = work, mine = COLOURS[row % 2], other = COLOURS[(row + 1) % 2];
+  const name = phase === 'cast' ? t.casting : phase === 'knit' ? t.row(row) : t.binding;
+  $('count').textContent = screen === 'start' ? t.start : screen === 'piece' ? t.size(stitches, row - 1) : `${name} · ${done}/${stitches}`;
+  document.body.style.setProperty('--new', phase === 'cast' ? CASTING : mine);
+  document.body.style.setProperty('--old', phase === 'cast' ? COLOURS[0] : other);
 }
 
-// ── STATE ───────────────────────────────────────────────────────────────────
+// ── THE PANELS BETWEEN ROWS ─────────────────────────────────────────────────
 
-const work = new Knitting({ stitches: STITCHES });
-let shown = 0;           // what is drawn; follows work.total smoothly
-let turning = null;      // seconds since the turn began
-let settle = 0;          // 1 → 0 after a turn, while the right needle comes into place
-let holding = false, from = null, unit = 100;
-let tugging = false;     // the yarn is being pulled right now
-let pullShown = 0;       // how far the hand is drawn, 0..1
-let looking = false;     // turning the view instead of knitting
-const view = { yaw: 0, pitch: 0 };
-let demo = null;         // { t, wait } while a stitch is being demonstrated
-let scene;
-
-try {
-  scene = new Scene($('stage'), STITCHES);
-} catch (e) {
-  console.error(e);
-  $('failed').textContent = t.failed;
-  $('failed').hidden = false;
-  document.body.classList.add('no-3d');
+/** Two big buttons at most: what happens next, and something else that is possible now. */
+let mainAction = null, sideAction = null;
+function drawPanel() {
+  const { phase, row, stitches } = work;
+  let title, note, main, side = null;
+  if (phase === 'cast') [title, note, main] = [t.castDone(stitches), t.castNote, [t.firstRow, startKnitting]];
+  else if (phase === 'knit') {
+    [title, note, main] = [t.done(row), t[evenness(work.current)], [t.turn, () => startTurn('knit')]];
+    if (row > 1) side = [t.bindOff, () => startTurn('bind')];
+  } else if (phase === 'ends') [title, note, main] = [t.lastLoop, t.lastNote, [t.cut, startEnding]];
+  else {
+    const old = viewing?.seen;
+    [title, note] = [old ? t.madeOn(new Date(viewing.made)) : t.finished, old ? t.size(stitches, row - 1) : viewing?.kept === false ? t.notKept : t.kept];
+    main = [old ? t.backToStart : t.another, toStart];
+    if (old) side = [t.remove, () => { store.dropPiece(viewing.id); toStart(); }, t.sureRemove];
+  }
+  $('rowDone').textContent = title;
+  $('rowFeel').textContent = note;
+  mainAction = arm($('mainBtn'), main);
+  sideAction = arm($('sideBtn'), side);
+  arm($('undo'), phase === 'done' || ending ? null : [t.undo, () => { store.dropWork(); toStart(); }, t.sureUndo]);
 }
+
+/** Give a button its job. With a third text it asks once more before doing it. */
+function arm(button, job) {
+  button.hidden = !job;
+  button.onclick = null;
+  clearTimeout(button.calm);
+  button.classList.remove('sure');
+  if (!job) return null;
+  const [label, act, sure] = job;
+  button.textContent = label;
+  button.onclick = () => {
+    if (!sure || button.classList.contains('sure')) { act(); return; }
+    button.classList.add('sure');
+    button.textContent = sure;
+    button.calm = setTimeout(() => { button.classList.remove('sure'); button.textContent = label; }, 3500);
+  };
+  return act;
+}
+
+function toStart() {
+  viewing = null;
+  show(new Knitting(), 'start');
+}
+
+function drawStart() {
+  const list = store.pieces();
+  $('shelf').hidden = !list.length;
+  $('shelf').replaceChildren(...list.map((p) => {
+    const b = document.createElement('button'), label = `${t.madeOn(new Date(p.made))}, ${t.size(p.data.stitches, p.data.row - 1)}`;
+    b.type = 'button';
+    b.setAttribute('aria-label', label);
+    if (/^data:image\/(jpeg|png);base64,/.test(p.photo ?? '')) {
+      const img = new Image(76, 76);
+      img.src = p.photo;
+      img.alt = '';
+      b.append(img);
+    } else b.textContent = `${p.data.stitches}×${p.data.row - 1}`;
+    b.onclick = () => { viewing = { ...p, seen: true }; show(Knitting.load(p.data)); };
+    return b;
+  }));
+}
+
+$('ask').textContent = t.ask;
+$('askNote').textContent = t.askNote;
+$('sizes').append(...SIZES.map((n) => {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.innerHTML = `<b>${n}</b><span></span>`;
+  b.lastChild.textContent = t.width[n];
+  b.onclick = () => {
+    sound.wake();
+    ownStitches = 0;
+    show(new Knitting({ stitches: n }));
+    save();
+    if (store.get('knitflix_play_seen_cast') !== '1') startDemo();
+  };
+  return b;
+}));
+
+// ── EVERY FRAME ─────────────────────────────────────────────────────────────
 
 const still = window.matchMedia('(prefers-reduced-motion: reduce)');
 let frame = 0, last = 0;
 const wakeUp = () => { if (!frame && scene) { last = performance.now(); frame = requestAnimationFrame(tickFrame); } };
+const chase = (value, to, rate, dt, close = 0.001) => {
+  const next = value + (to - value) * (1 - Math.exp(-dt * rate));
+  return Math.abs(to - next) < close ? to : next;
+};
 
 function tickFrame(now) {
   frame = 0;
-  const dt = Math.min(0.05, (now - last) / 1000);
+  const dt = Math.min(0.05, Math.max(0, now - last) / 1000); // a frame can be stamped earlier than the call that asked for it
   last = now;
   if (demo) demonstrate(dt);
-  const target = work.turning ? STITCHES * 4 : work.total;
+  const quick = still.matches;
+  const target = work.waiting || work.phase === 'done' ? work.end : work.total;
   const before = shown;
-  shown += (target - shown) * (1 - Math.exp(-dt * 24));
-  if (Math.abs(target - shown) < 0.0015) shown = target;
+  shown = chase(shown, target, 24, dt, 0.0015);
   const pullTo = tugging ? work.pulled : 0, pullBefore = pullShown;
-  pullShown += (pullTo - pullShown) * (1 - Math.exp(-dt * (tugging ? 22 : 7)));
-  if (Math.abs(pullTo - pullShown) < 0.002) pullShown = pullTo;
+  pullShown = chase(pullShown, pullTo, tugging ? 22 : 7, dt, 0.002);
   sound.slide(dt ? Math.abs(shown - before) / dt / 9 + (tugging ? Math.abs(pullShown - pullBefore) / dt / 4 : 0) : 0);
 
   // Turning the view, and coming back to the front to knit.
   let swinging = false;
+  const free = looking || screen === 'piece';
   for (const k of ['yaw', 'pitch']) {
-    const to = looking ? view[k] : 0;
-    scene.view[k] += (to - scene.view[k]) * (1 - Math.exp(-dt * (still.matches ? 60 : 9)));
-    if (Math.abs(to - scene.view[k]) < 0.001) scene.view[k] = to; else swinging = true;
+    const to = free ? view[k] : 0;
+    scene.view[k] = chase(scene.view[k], to, quick ? 60 : 9, dt);
+    if (scene.view[k] !== to) swinging = true;
   }
 
-  // At the end of a row, step back to look at the whole piece.
-  const look = work.turning && turning === null && shown === target ? 1 : 0;
-  scene.pull += (look - scene.pull) * (1 - Math.exp(-dt * (still.matches ? 60 : look ? 5 : 6)));
-  if (Math.abs(look - scene.pull) < 0.001) scene.pull = look;
+  // Between rows, step back to look at the whole piece.
+  const back = screen !== 'knit' && screen !== 'start' && turning === null && shown === target ? 1 : 0;
+  scene.pull = chase(scene.pull, back, quick ? 60 : back ? 5 : 6, dt);
+  const wide = work.binding && work.phase !== 'done' ? 1 : 0;
+  if (scene.binding !== wide) { scene.binding = chase(scene.binding, wide, quick ? 60 : 6, dt); guide.routes = null; }
 
   let turn = { t: 0, neutral: settle };
   if (turning !== null) {
-    turning += dt / (still.matches ? 0.3 : TURN_SECONDS);
+    turning += dt / (quick ? 0.3 : TURN_SECONDS);
     if (turning >= 1) finishTurn();
     else turn = { t: turning, neutral: smooth(0, 0.3, turning) };
   }
@@ -191,38 +291,61 @@ function tickFrame(now) {
     settle = Math.max(0, settle - dt * 3.5);
     turn = { t: 0, neutral: smooth(0, 1, settle) };
   }
+  fresh = Math.min(1, fresh + dt * 1.6);
 
-  const done = Math.min(STITCHES, Math.floor(shown / 4 + 1e-9));
-  const u = done === STITCHES ? 0 : shown - done * 4;
-  const started = performance.now();
-  scene.draw({ row: work.row, done, below: work.finished.at(-1), above: work.current }, u, turn, pullShown);
+  let { done, u } = work.at(shown), over;
+  const lifting = work.binding && done > 0 && done < work.stitches && u >= 4 - 1e-6;
+  // The left needle first gets into place by itself; then the loop is lifted over.
+  reach = lifting ? Math.min(1, u > 4.001 ? 1 : reach + dt * (quick ? 9 : 1.5)) : 0;
+  if (lifting) { over = REACH * smooth(0, 1, reach) + (1 - REACH) * (u - 4); done += 1; u = 0; }
+  if (work.phase === 'done' && ending < 1) {
+    ending = Math.min(1, ending + dt / (quick ? 0.6 : END_SECONDS));
+    if (ending === 1) finishEnding();
+  }
+
+  const started = performance.now(), { finished } = work, last2 = work.phase === 'done';
+  scene.draw({
+    phase: work.phase, row: work.row, done, over, ending: smooth(0, 1, ending) * 0.3 + ending * 0.7, fresh,
+    below: finished.at(last2 ? -2 : -1), above: work.current,
+  }, u, turn, pullShown);
   measure(performance.now() - started, now);
-  const front = !looking && !swinging && scene.pull === 0;
+  if (work.phase === 'done' && ending === 1 && viewing && !viewing.photo && scene.pull === 1 && !swinging && view.yaw === 0) {
+    viewing.photo = scene.photo(152, '#f6ecff');
+    const { id, made, data, photo } = viewing;
+    store.keepPiece({ id, made, data, photo });
+  }
+
+  const front = screen === 'knit' && !free && !swinging && scene.pull === 0 && scene.binding === wide;
   if (!guide.routes && front && turning === null) {
     guide.measure((p) => scene.project(p));
     const [fx, fy] = scene.project([0.35, -1.75, 0]);
-    $('feel').style.transform = `translate(${fx.toFixed(0)}px, ${fy.toFixed(0)}px)`;
+    const tag = $('feel'), button = $('look'), beside = fy + tag.offsetHeight > button.offsetTop - 8;
+    const x = beside ? Math.min(fx, button.offsetLeft - tag.offsetWidth / 2 - 10) : fx;
+    tag.style.transform = `translate(${x.toFixed(0)}px, ${fy.toFixed(0)}px)`;
     const [a, b] = [scene.project([0, 0, 0]), scene.project([1, 0, 0])];
     unit = Math.hypot(b[0] - a[0], b[1] - a[1]);
   }
   drawGuide(shown);
-  document.body.classList.toggle('guided', front && !work.turning && turning === null && settle === 0);
+  is('guided', front && turning === null && settle === 0 && (!lifting || reach === 1));
 
-  const busy = demo || swinging || pullShown !== pullTo || shown !== target || scene.pull !== look || turning !== null || settle > 0;
+  const busy = demo || swinging || pullShown !== pullTo || shown !== target || scene.pull !== back || turning !== null || settle > 0
+    || fresh < 1 || scene.binding !== wide || (lifting && reach < 1) || (work.phase === 'done' && ending < 1);
   if (busy || holding !== false) frame = requestAnimationFrame(tickFrame);
   else sound.slide(0);
 }
 
-// ── DEMONSTRATION ───────────────────────────────────────────────────────────
+// ── THE GAME KNITS BY ITSELF ────────────────────────────────────────────────
 
-const DEMO_SECONDS = [1.6, 2.6, 1.6, 1.2, 1.3], DEMO_PAUSE = 0.9;
+const DEMO_SECONDS = { in: 1.6, wrap: 2.6, pull: 1.6, off: 1.2, place: 1.6, over: 2.8, tug: 1.3 }, DEMO_PAUSE = 0.9;
+const REST_SECONDS = 9;  // about how long it takes when it finishes the cast-on for you
 
-function startDemo() {
-  if (demo || work.turning || turning !== null || !scene || work.done === STITCHES) return;
+function startDemo(all = false) {
+  if (demo || screen !== 'knit' || turning !== null || !scene || (work.done === work.stitches)) return;
   if (looking) look(false);
-  demo = { t: 0, wait: DEMO_PAUSE };
+  const stitch = work.moves.reduce((sum, m) => sum + DEMO_SECONDS[m] + DEMO_PAUSE, 0);
+  demo = { t: 0, wait: all ? 0.1 : DEMO_PAUSE, all, speed: all ? Math.max(4, (stitch * (work.stitches - work.done)) / REST_SECONDS) : 1 };
   beckonLater();
-  guide.rest(true);
+  if (guide.routes) guide.rest(!demo.all);
   drawCoach();
   wakeUp();
 }
@@ -237,79 +360,119 @@ function stopDemo() {
 }
 
 function demonstrate(dt) {
-  demo.wait -= dt;
-  if (demo.wait > 0) return;
-  const tug = work.checking && demo.stitched;
-  demo.t = Math.min(1, demo.t + dt / DEMO_SECONDS[tug ? TUG : work.move]);
+  const time = dt * demo.speed;
+  demo.wait -= time;
+  if (demo.wait > 0 || turning !== null) return;
+  if (work.moveName === 'over' && reach < 1) return;
+  const tug = work.checking && demo.stitched && !demo.all;
+  demo.t = Math.min(1, demo.t + time / DEMO_SECONDS[tug ? 'tug' : work.moveName]);
   const want = demo.t * demo.t * (3 - 2 * demo.t);
   if (tug) {
     tugging = true;
     pullYarn(want * 0.6 - work.pulled);
-    if (demo.t === 1) { stopDemo(); endRowSoon(); }
+    if (demo.t === 1) { stopDemo(); save(); endRowSoon(); }
     return;
   }
   if (demo.t < 1) { happened(work.advance(Math.max(0, want - work.progress))); return; }
-  happened(work.advance(1.001 - work.progress));
+  const name = work.moveName, events = work.advance(1.001 - work.progress);
+  happened(events);
+  if (!demo) return;
   demo.t = 0;
   demo.wait = DEMO_PAUSE;
-  demo.stitched = work.checking;
+  const stitched = events.some((e) => e.type === 'stitch');
+  if (demo.all) { if (work.done === work.stitches) { stopDemo(); endRowSoon(); } } else {
+    demo.stitched = stitched;
+    if (name === 'over' || (stitched && !work.checking)) stopDemo();
+  }
 }
 
 /** Nobody is touching the screen: a hand shows where to drag. */
 let beckonTimer = 0;
 function beckonLater() {
   clearTimeout(beckonTimer);
-  if (demo || looking || holding !== false) return;
+  if (demo || looking || holding !== false || screen !== 'knit') return;
   beckonTimer = setTimeout(() => {
-    if (document.body.classList.contains('guided') && shown === work.total) {
-      if (shownMove === TUG) guide.beckon(TUG, 0, still.matches);
-      else guide.beckon(work.move, work.progress, still.matches);
-    }
-    else beckonLater();
+    if (document.body.classList.contains('guided') && Math.abs(shown - work.total) < 1e-6) {
+      guide.beckon(shownMove, shownMove === 'tug' ? 0 : work.progress, still.matches);
+    } else beckonLater();
   }, ownStitches < 3 ? 900 : 5000);
 }
 
-// ── THE TURN ────────────────────────────────────────────────────────────────
+// ── FROM ONE ROW TO THE NEXT ────────────────────────────────────────────────
+
+function startKnitting() { // after casting on: the loops are already on the left needle
+  if (!work.waiting || work.phase !== 'cast') return;
+  work.nextRow('knit');
+  shown = 0;
+  fresh = 0;
+  sound.tick(0.9);
+  go('knit');
+  save();
+}
+
+function startTurn(next = 'knit') {
+  if (!work.waiting || work.phase !== 'knit' || turning !== null || shown < work.end) return;
+  if (looking) look(false);
+  turnTo = next;
+  turning = 0;
+  is('is-turning', true);
+  setTimeout(() => is('is-turning', false), TURN_SECONDS * 1000);
+  sound.tick(0.8);
+  wakeUp();
+}
 
 function finishTurn() {
   scene.addRow(work.finished.at(-1), work.row - 1);
-  work.turn();
+  work.nextRow(turnTo);
   shown = 0;
   settle = 1;
   turning = null;
-  shownMove = null;
-  document.body.classList.remove('row-done');
-  drawCount();
-  beckonLater();
+  go('knit');
+  save();
 }
 
-function startTurn() {
-  if (!work.turning || turning !== null || shown < STITCHES * 4) return;
+/** The yarn is cut: this piece is finished, and kept. */
+function startEnding() {
+  if (work.phase !== 'ends' || shown < work.end) return;
   if (looking) look(false);
-  turning = 0;
-  document.body.classList.add('is-turning');
-  setTimeout(() => document.body.classList.remove('is-turning'), TURN_SECONDS * 1000);
-  sound.tick(0.8);
+  work.fasten();
+  ending = 0;
+  viewing = { id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, made: Date.now(), data: work.save(), photo: null };
+  viewing.kept = store.keepPiece({ id: viewing.id, made: viewing.made, data: viewing.data, photo: null });
+  if (viewing.kept) store.dropWork();
+  document.body.dataset.screen = 'ending';
+  $('rowDone').textContent = t.ending;
+  $('rowFeel').textContent = '';
+  arm($('undo'), null);
+  sound.tick(1.9, 0.8); // snip
+  setTimeout(() => sound.tick(2.3, 0.6), 90);
+  buzz(12);
   wakeUp();
+}
+
+function finishEnding() {
+  sound.tick(1.35, 0.5);
+  go('piece');
 }
 
 const buzz = (ms) => { if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(ms); };
 
 function happened(events) {
+  if (!events.length) return;
   for (const e of events) {
     if (e.type === 'move') {
       if (e.move === 'in') { sound.tick(1, 0.9); buzz(8); }
       if (e.move === 'pull') sound.tick(1.35, 0.35);
-      if (e.move === 'off') { sound.tick(0.82, 1); buzz(14); }
+      if (e.move === 'off' || e.move === 'place') { sound.tick(0.82, 1); buzz(14); }
+      if (e.move === 'over') { sound.tick(1.15, 0.7); buzz(14); store.set('knitflix_play_seen_over', '1'); }
+      if (e.move === 'place') store.set('knitflix_play_seen_cast', '1');
+      if (work.moveName === 'over' && !demo && store.get('knitflix_play_seen_over') !== '1') setTimeout(() => { if (holding === false) startDemo(); }, 500);
     } else if (e.type === 'stitch') {
-      if (!demo && ++ownStitches === 1) store.set('knitflix_play_seen', '1');
+      if (!demo) ownStitches++;
       drawCount();
-    } else if (e.type === 'row') {
-      $('rowDone').textContent = t.done(e.row);
-      $('rowFeel').textContent = t[evenness(work.current)];
-      document.body.classList.add('row-done');
-    }
+    } else if (e.type === 'row' || e.type === 'ends') go('wait');
   }
+  save();
 }
 
 // ── TOUCH ───────────────────────────────────────────────────────────────────
@@ -338,17 +501,18 @@ function move(x, y, now) {
   from = [x, y];
   const rested = now - lastMoved > REST;
   if (px[0] || px[1]) lastMoved = now;
-  if (looking) {
+  if (looking || screen === 'piece') {
     view.yaw = Math.max(-1, Math.min(1, view.yaw - px[0] * 0.008));
     view.pitch = Math.max(-0.5, Math.min(1.1, view.pitch + px[1] * 0.008));
     wakeUp();
     return;
   }
-  if (work.turning) {
+  if (screen === 'wait') {
     if (swiped !== null) swiped += Math.abs(px[0]);
-    if (swiped > 30) startTurn();
+    if (swiped > 30 && work.phase === 'knit') startTurn('knit');
     return;
   }
+  if (screen !== 'knit' || (work.moveName === 'over' && reach < 1)) return;
   if (stopped !== null) {
     if (!rested && now - stopped < LONGEST_STOP) return;
     stopped = null;
@@ -370,12 +534,12 @@ function move(x, y, now) {
       wakeUp();
       return;
     }
-    if (work.done === STITCHES) return;
+    if (work.done === work.stitches) return;
   }
-  const steps = Math.max(1, Math.ceil(Math.hypot(dx, dy) / 0.05));
-  dx /= steps; dy /= steps;
-  for (let i = 0; i < steps && stopped === null; i++) {
-    const events = work.advance(traceStep(work.move, work.progress, dx, dy));
+  const parts = Math.max(1, Math.ceil(Math.hypot(dx, dy) / 0.05));
+  dx /= parts; dy /= parts;
+  for (let i = 0; i < parts && stopped === null && screen === 'knit'; i++) {
+    const events = work.advance(traceStep(work.moveName, work.progress, dx, dy, work.nextName));
     if (events.length) { stopped = now; happened(events); }
   }
   wakeUp();
@@ -383,8 +547,9 @@ function move(x, y, now) {
 
 /** The thumb is lifted. The last stitch of a row has been pulled, or left as it is: the row is done. */
 function letGo() {
-  const last = work.checking && work.done === STITCHES && going;
-  if (!looking && !work.turning) happened(work.settle());
+  const last = work.checking && work.done === work.stitches && going;
+  if (!looking && screen === 'knit') happened(work.settle());
+  if (going === 'tug') save();
   tugging = false;
   stopped = null;
   going = null;
@@ -393,7 +558,9 @@ function letGo() {
 }
 
 function endRowSoon() { // unless the thumb comes back to pull once more
-  setTimeout(() => { if (holding === false && !looking) { happened(work.finishRow()); wakeUp(); } }, 650);
+  if (work.done < work.stitches) return;
+  const row = work;
+  setTimeout(() => { if (row === work && holding === false && !looking) { happened(work.finishRow()); wakeUp(); } }, 650);
 }
 
 function look(on) {
@@ -405,7 +572,7 @@ function look(on) {
     $('hint').textContent = t.looking;
   }
   shownMove = null;
-  document.body.classList.toggle('looking', on);
+  is('looking', on);
   $('look').setAttribute('aria-pressed', String(on));
   $('lookWord').textContent = on ? t.lookBack : t.look;
   drawCoach();
@@ -419,9 +586,9 @@ area.addEventListener('pointerdown', (e) => {
   stopDemo();
   clearTimeout(beckonTimer);
   guide.rest();
-  document.body.classList.add('holding');
+  is('holding', true);
   from = [e.clientX, e.clientY];
-  swiped = work.turning ? 0 : null;
+  swiped = screen === 'wait' ? 0 : null;
   stopped = null;
   going = null;
   drift = [0, 0];
@@ -438,13 +605,13 @@ area.addEventListener('pointermove', (e) => {
 for (const type of ['pointerup', 'pointercancel']) area.addEventListener(type, (e) => {
   if (e.pointerId !== holding) return;
   holding = false;
-  document.body.classList.remove('holding');
+  is('holding', false);
   letGo();
   beckonLater();
 });
 area.addEventListener('contextmenu', (e) => e.preventDefault());
-$('turnBtn').addEventListener('click', startTurn);
-$('show').addEventListener('click', startDemo);
+$('show').addEventListener('click', () => startDemo());
+$('rest').addEventListener('click', () => startDemo(true));
 $('look').addEventListener('click', () => look(!looking));
 $('lookWord').textContent = t.look;
 
@@ -464,7 +631,7 @@ function resize() {
   const top = $('top').getBoundingClientRect().bottom;
   scene.resize(width, height, (top + (height - top) * 0.5) / height);
   guide.routes = null;
-  guide.rest(!!demo);
+  guide.rest(!!demo && !demo.all);
   beckonLater();
   wakeUp();
 }
@@ -487,25 +654,29 @@ function measure(cost, now) {
 }
 
 drawMute();
-drawCount();
-drawGuide(0);
+const saved = store.loadWork();
+if (saved) show(saved); else toStart();
+if (scene && work.waiting) scene.pull = 1;
 resize();
-if (store.get('knitflix_play_seen') !== '1') startDemo();
-drawCoach();
 
 // Only on the development server: jump to any moment, for looking closely.
 if (import.meta.env?.DEV) {
   window.__knit = {
-    work, scene,
-    to(total) {
-      while (work.total < total - 1e-6 && work.done < STITCHES) happened(work.advance(Math.min(0.25, total - work.total)));
-      if (demo) stopDemo();
-      shown = work.turning ? STITCHES * 4 : work.total;
-      scene.pull = 0;
-      last = performance.now() - 1;
-      cancelAnimationFrame(frame);
-      tickFrame(performance.now());
+    get work() { return work; }, get screen() { return screen; }, scene, show, Knitting, store,
+    /** Draw now, without waiting for the browser. */
+    tick(ms = 16, times = 1) {
+      for (let i = 0; i < times; i++) { cancelAnimationFrame(frame); last = performance.now() - ms; tickFrame(performance.now()); }
     },
-    rows(n) { for (let i = 0; i < n; i++) { this.to(STITCHES * 4); work.finishRow(); finishTurn(); } settle = 0; this.to(0); },
+    /** A piece with so many rows, about to start `phase`. */
+    make(stitches, rows, phase = 'knit') {
+      const k = new Knitting({ stitches });
+      const whole = () => { while (!k.waiting && k.moves.length) { k.advance(1.001); if (k.checking) k.pull(0.45 + 0.3 * Math.random()); if (k.done === k.stitches) k.finishRow(); } };
+      if (phase === 'cast') return k;
+      whole();
+      for (let r = 0; r < rows; r++) { k.nextRow('knit'); whole(); }
+      if (phase !== 'wait') k.nextRow(phase === 'done' || phase === 'ends' ? 'bind' : phase);
+      if (phase === 'done' || phase === 'ends') { whole(); if (phase === 'done') k.fasten(); }
+      return k;
+    },
   };
 }

@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>織一針 · Knitflix</title>
+<!-- Feel test: not linked from the app and kept out of search until it is a real game. -->
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#fbf0ff">
+<link rel="icon" href="/assets/icons/icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+HK:wght@400;500;700;900&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/css/tokens.css">
+<link rel="stylesheet" href="./play.css">
+</head>
+<body>
+<canvas id="stage" aria-hidden="true"></canvas>
+
+<header id="top">
+  <a id="back" class="sq" href="/app/" aria-label="返回工具箱"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M5 2h2v1H6v1H5v1h6v2H5v1h1v1h1v1H5V9H4V8H3V7H2V5h1V4h1V3h1z"/></svg></a>
+  <div class="where"><h1 id="title">織一針</h1><p id="count" aria-live="polite"></p></div>
+  <button id="mute" class="sq" type="button" aria-label="關聲" aria-pressed="false"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M1 4h2V3h1V2h2v8H4V9H3V8H1z"/><path class="waves" d="M8 4h1v4H8zM10 2h1v8h-1z"/></svg></button>
+</header>
+
+<section id="pad">
+  <div id="guidePanel">
+    <ol id="moves"></ol>
+    <p id="hint"></p>
+    <svg id="guide" aria-hidden="true"></svg>
+  </div>
+  <div id="rowEnd" aria-live="polite">
+    <p id="rowDone"></p>
+    <p id="rowFeel"></p>
+  </div>
+</section>
+
+<div id="area"></div>
+<button id="turnBtn" type="button"></button>
+
+<p id="failed" role="alert" hidden></p>
+<output id="speed" hidden></output>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>

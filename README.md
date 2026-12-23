@@ -24,6 +24,7 @@ Site: `knitflix.gracelee.me` (Vercel, deploys from `main`).
 
 - `index.html`: the landing page at `/` (for now a redirect to `/app/`)
 - `app/index.html`: the toolkit at `/app/` — six tools, one per URL hash: `#home` `#calc` `#rows` `#shops` `#wiki` `#ref`
+- `play/index.html`: the knitting game at `/play/` (feel test: not linked from the app, `noindex`)
 - `knitflix.html`: redirect for the legacy URL
 - `public/`: served as-is at the domain root (no bundling — the scripts are classic, not modules)
   - `assets/css/tokens.css`: colours, type, spacing (shared by app and landing)
@@ -34,7 +35,7 @@ Site: `knitflix.gracelee.me` (Vercel, deploys from `main`).
   - `assets/js/features/pattern.js`: AI pattern explainer (Ref → 解讀)
   - `assets/data/shops.json`: local fallback shop dataset
   - `site.webmanifest`: PWA manifest (`start_url` is `/app/`)
-- `vite.config.js`: three HTML entries (`/`, `/app/`, `knitflix.html`), `base: '/'`
+- `vite.config.js`: four HTML entries (`/`, `/app/`, `/play/`, `knitflix.html`), `base: '/'`
 
 Open `http://localhost:5173/app/` in dev.
 
@@ -148,6 +149,16 @@ Then the page will be available at:
 - `.../` (recommended)
 - `.../knitflix.html`
 
+
+### Knitting game (`/play/`)
+
+A feel test: 12 stitches, knit stitch only, turning at the end of each row. Three.js draws it; unlike the app, these files are bundled by Vite.
+
+- `play/src/stitches.js`: the rules (moves, rows, evenness). `trace.js`: how a thumb movement becomes progress.
+- `play/src/paths.js`: where the needles and every loop of yarn are at any instant. Plain maths, no 3D.
+- `play/src/yarn.js`, `scene.js`: yarn, needles, light and camera. `sound.js`: synthesised sounds. `main.js`: touch and screen text.
+- `npm test` checks the rules, that sloppy thumbs still knit, and that drawn yarn never cuts through a needle or jumps.
+- Open `/play/?fps` to see the frame rate on a device.
 
 ### Pattern explainer (Ref → 解讀)
 

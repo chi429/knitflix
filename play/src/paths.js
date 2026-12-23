@@ -315,8 +315,15 @@ const WHEN = { in: 0, wrap: 1, pull: 2, off: 3 };
 export function handle(move, progress) {
   if (move === 'tug') return add(HAND, PULL, progress);
   if (move === 'wrap') return hand(1 + progress);
-  if (move === 'place') return add(rise(3 + progress), [0, 0.45, 0.1]);
-  if (move === 'over') return passing(lerp(REACH, 1, progress)).left.tip;
+  // At the end the loop settles down and the needle swings back by itself. The thumb just goes on the way it was going.
+  if (move === 'place') {
+    const [x, y, z] = rise(3 + progress), past = Math.max(0, progress - 0.5);
+    return [x, 0.45 + (past ? 0.2 + 0.2 * past : y), z + 0.1];
+  }
+  if (move === 'over') {
+    const w = lerp(REACH, 1, progress), past = Math.max(0, w - 0.84);
+    return add(passing(Math.min(w, 0.84)).left.tip, [-1.2 * past, -0.3 * past, 0]);
+  }
   return needles(WHEN[move] + progress).right.tip;
 }
 

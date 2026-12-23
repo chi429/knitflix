@@ -212,3 +212,18 @@ test('damaged save data is refused, not drawn', () => {
     assert.equal(Knitting.load(bad), null, JSON.stringify(bad));
   }
 });
+
+test('plain straight strokes are enough, nobody follows the arrow exactly', () => {
+  const strokes = { // stitch widths, y down
+    in: [[-2.4, -1.7]], wrap: [[-1.8, 0.2], [0.1, 1.5], [2.4, -0.2]], pull: [[1.7, 1.9]], off: [[1.6, 0]],
+    place: [[0, -1.3]], over: [[0, -1.2], [-2.4, 0]],
+  };
+  for (const [move, list] of Object.entries(strokes)) for (const turn of [-12, 0, 12]) {
+    const [c, s] = [Math.cos(turn * Math.PI / 180), Math.sin(turn * Math.PI / 180)];
+    let progress = 0;
+    for (const [x, y] of list) for (let i = 0; i < 40; i++) {
+      progress += traceStep(move, progress, (x * c - y * s) / 40, (x * s + y * c) / 40, AFTER[move]);
+    }
+    assert.ok(progress >= 0.88, `${move}, ${turn} degrees off: only ${progress.toFixed(2)}`); // from here it finishes by itself
+  }
+});

@@ -1,10 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { LOOSE, TIGHT } from '../src/stitches.js';
 import { picture, finishedRow, needleRadius, thread, PARTING, STRIDE, KEYS, ROW } from '../src/paths.js';
 
 const N = 12;
 const even = (n) => Array.from({ length: n }, () => ({ size: 1 }));
-const at = (done, u, turn) => picture({ stitches: N, done, below: even(N), above: even(done) }, u, turn);
+/** The newest stitch is still loose, as it is just after it was made. */
+const made = (done) => Array.from({ length: done }, (_, i) => ({ size: i === done - 1 ? LOOSE : 1 }));
+const at = (done, u, turn, above = even(done)) => picture({ stitches: N, done, below: even(N), above }, u, turn);
 const gap = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 const STEPS = Array.from({ length: 161 }, (_, i) => i / 40);
 
@@ -30,7 +33,7 @@ test('nothing on screen jumps while a stitch is made', () => {
 
 test('one stitch ends exactly where the next begins', () => {
   for (const done of [0, 3, 10]) {
-    const end = at(done, 4), start = at(done + 1, 0);
+    const end = at(done, 4), start = at(done + 1, 0, undefined, made(done + 1));
     for (const side of ['left', 'right']) assert.ok(gap(end.needles[side].tip, start.needles[side].tip) < 1e-9);
     end.below.forEach((p, k) => assert.ok(gap(p, start.below[k]) < 0.03, `below key ${k}: ${gap(p, start.below[k])}`));
     const finished = 3 + (done + 1) * KEYS;
@@ -90,4 +93,48 @@ test('a finished row is centred and the right height', () => {
   const xs = keys.map((k) => k[0]);
   assert.ok(Math.abs(Math.min(...xs) + Math.max(...xs)) < 0.1);
   assert.ok(Math.max(...keys.map((k) => k[1])) > ROW, 'loops reach into the next row');
+});
+
+test('yarn never curls up into a lump', () => {
+  // For every stretch of 0.8 along the stitch being made: how far apart are its two ends?
+  const out = new Float32Array(STRIDE * 4000), LONG = 8;
+  let worst = [9];
+  for (const u of STEPS) {
+    const p = at(5, u);
+    for (const row of ['below', 'above']) {
+      const count = thread(p[row], out, [p.needles.left, p.needles.right], PARTING[row]);
+      for (let i = LONG; i < count; i++) {
+        const a = (i - LONG) * STRIDE, b = i * STRIDE;
+        if (out[a + 4] < 0.99 || out[b + 4] < 0.99) continue;
+        let long = 0;
+        for (let k = a; k < b; k += STRIDE) long += Math.hypot(out[k + STRIDE] - out[k], out[k + STRIDE + 1] - out[k + 1], out[k + STRIDE + 2] - out[k + 2]);
+        const open = Math.hypot(out[b] - out[a], out[b + 1] - out[a + 1], out[b + 2] - out[a + 2]) / long;
+        if (open < worst[0]) worst = [open, `${row} at ${[0, 1, 2].map((c) => out[(i - LONG / 2) * STRIDE + c].toFixed(2))}, u ${u}`];
+      }
+    }
+  }
+  assert.ok(worst[0] > 0.45, `folded to ${worst[0].toFixed(2)} of its length: ${worst[1]}`);
+});
+
+test('the needle tip stays in sight while the yarn goes round it', () => {
+  const out = new Float32Array(STRIDE * 4000);
+  for (const u of STEPS.filter((v) => v >= 1.7 && v <= 2)) {
+    const p = at(5, u), { tip, dir } = p.needles.right;
+    const count = thread(p.above, out, [p.needles.left, p.needles.right], PARTING.above);
+    for (let i = 0; i < count; i++) {
+      const [x, y] = [out[i * STRIDE] - (tip[0] - dir[0] * 0.2), out[i * STRIDE + 1] - (tip[1] - dir[1] * 0.2)];
+      assert.ok(Math.hypot(x, y) > 0.25, `yarn over the tip at u ${u}`);
+    }
+  }
+});
+
+test('pulling the yarn makes the last loop smaller', () => {
+  const height = (size) => {
+    const out = new Float32Array(STRIDE * 4000), p = at(3, 0, undefined, [{ size: 1 }, { size: 1 }, { size }]);
+    const count = thread(p.above, out, [p.needles.left, p.needles.right], PARTING.above);
+    const ys = [];
+    for (let i = 0; i < count; i++) if (Math.abs(out[i * STRIDE] - 1) < 0.5 && out[i * STRIDE + 4] > 0.99) ys.push([out[i * STRIDE], out[i * STRIDE + 2]]);
+    return Math.max(...ys.map((p) => p[1])) - Math.min(...ys.map((p) => p[1]));
+  };
+  assert.ok(height(LOOSE) > height(1) + 0.1 && height(1) >= height(TIGHT));
 });

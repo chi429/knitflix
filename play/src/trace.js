@@ -1,6 +1,6 @@
 // The thumb gesture. Each move follows the thing being moved on the screen: the tip of
 // the right needle, or the yarn while wrapping. Units are stitch widths; y points down.
-import { handle } from './paths.js';
+import { handle, PULL } from './paths.js';
 
 const STEPS = 28;
 
@@ -33,9 +33,19 @@ export function pathPoint(move, progress) {
   };
 }
 
+const way = (x, y) => [x / Math.hypot(x, y), y / Math.hypot(x, y)];
+/** Which way the yarn is pulled. */
+export const TUG_WAY = way(PULL[0], -PULL[1]);
+const NEXT_WAY = (() => {
+  const { points } = PATH[0], [a, b] = [points[0], points.at(-1)];
+  return way(b[0] - a[0], b[1] - a[1]);
+})();
+/** After a stitch: is the thumb pulling the yarn, or starting the next stitch? Whichever way is closer. */
+export const isTug = (dx, dy) => dx * TUG_WAY[0] + dy * TUG_WAY[1] > dx * NEXT_WAY[0] + dy * NEXT_WAY[1];
+
 const LOOK_AHEAD = [0, 0.08, 0.16, 0.26]; // cutting a corner still counts
-const EASE = [1.2, 1.9, 1.2, 1.2];         // the wrap is a long way round, so it needs less thumb
-const CATCH_UP = 3;       // how fast a small thumb circle catches up on the curve...
+const EASE = [1.2, 1.4, 1.2, 1.2];         // the wrap is a long way round, so it needs less thumb
+const CATCH_UP = 1.8;       // how fast a small thumb circle catches up on the curve...
 const CORNER = 7;         // ...and at a corner
 
 /**

@@ -1,12 +1,12 @@
 // Draws the needles, the yarn and the finished fabric.
 import * as THREE from 'three';
-import { picture, finishedRow, thread, needles, needleRadius, smooth, PARTING, STRIDE, ROW, TAPER } from './paths.js';
-import { Yarn, yarnMaterials, fabric, setCalm } from './yarn.js';
+import { picture, finishedRow, thread, needles, needleRadius, smooth, refine, PARTING, STRIDE, ROW, TAPER } from './paths.js';
+import { Yarn, yarnMaterials, fabric, setCalm, setDots } from './yarn.js';
 
 // Rows take turns, so the loop you are making never has the colour of the loop it goes through.
 export const COLOURS = ['#f28fb2', '#6fb1f2'];
 const NEEDLE_LENGTH = 15;
-const CLOSE = [-0.35, 0]; // middle of the close-up
+const CLOSE = [-0.3, 0.1]; // middle of the close-up
 const lerp = (a, b, t) => a + (b - a) * t;
 
 function bambooTexture() {
@@ -83,14 +83,16 @@ export class Scene {
     this.work.add(this.holding);
 
     this.materials = COLOURS.map(yarnMaterials);
-    const max = Math.ceil(stitches * 58 + 160);
+    const max = Math.ceil(stitches * 58 + 340);
     this.buffer = new Float32Array(max * STRIDE);
-    this.below = new Yarn(max, this.materials[0].working);
-    this.above = new Yarn(max, this.materials[1].working);
+    this.finer = new Float32Array(max * STRIDE);
+    this.below = new Yarn(max, this.materials[0].working, 10);
+    this.above = new Yarn(max, this.materials[1].working, 10);
     this.work.add(this.below, this.above);
     this.rows = [];
     this.#castOnEdge();
     this.pull = 0; // 0 = close to the stitch, 1 = the whole piece
+    this.view = { yaw: 0, pitch: 0 }; // looking from the side, or from above
   }
 
   /** Bake a finished row. Rows are stored as seen from the side of row 0. */
@@ -119,6 +121,7 @@ export class Scene {
 
   resize(width, height, centre) {
     this.renderer.setSize(width, height, false);
+    setDots(4.5 * this.renderer.getPixelRatio());
     this.size = { width, height };
     this.centre = centre; // where on the screen the stitch sits, 0 = top, 1 = bottom
   }
@@ -127,11 +130,12 @@ export class Scene {
    * @param state { row, done, below, above } what has been knitted
    * @param u     0..4 through the current stitch
    * @param turn  { t: 0..1 while turning, neutral: 0..1 }
+   * @param pull  0..1 while the yarn is pulled tight
    */
-  draw(state, u, turn) {
+  draw(state, u, turn, pull = 0) {
     const spin = smooth(0.1, 0.92, turn.t);
     const angle = Math.PI * spin;
-    const p = picture({ stitches: this.stitches, done: state.done, below: state.below, above: state.above }, u, { neutral: turn.neutral, angle });
+    const p = picture({ stitches: this.stitches, done: state.done, below: state.below, above: state.above }, u, { neutral: turn.neutral, angle }, pull);
 
     this.pivot.rotation.y = angle;
     placeNeedle(this.holding, p.needles.right);
@@ -146,8 +150,10 @@ export class Scene {
     setCalm(1 - this.pull);
 
     const both = [p.needles.left, p.needles.right];
-    this.below.update(this.buffer, thread(p.below, this.buffer, turn.t ? [] : both, PARTING.below));
-    this.above.update(this.buffer, thread(p.above, this.buffer, turn.t ? [] : both, PARTING.above));
+    for (const row of ['below', 'above']) {
+      const count = thread(p[row], this.buffer, turn.t ? [] : both, PARTING[row]);
+      this[row].update(this.finer, refine(this.buffer, count, this.finer));
+    }
 
     fabric.uLeft.value.fromArray(p.hang.left);
     fabric.uRight.value.fromArray(p.hang.right);
@@ -179,13 +185,15 @@ export class Scene {
 
     // Close: the stitch being made. Far: the whole piece, held level.
     const length = Math.min(rows * ROW + 2.6, 13);
-    const fit = lerp(Math.max(4.1 / aspect, 5), Math.max((this.stitches + 3) / aspect, length + 1.6), far);
+    const fit = lerp(Math.max(4.3 / aspect, 5), Math.max((this.stitches + 3) / aspect, length + 1.6), far);
     const middle = needle.tip[1] + (centre - needle.tip[0]) * slope - length / 2 + 0.9;
     const x = lerp(CLOSE[0], centre + 0.35 + slope * (length / 2 - 0.9), far), y = lerp(CLOSE[1], middle, far);
     const distance = fit / 2 / Math.tan((this.camera.fov * Math.PI) / 360);
     this.camera.aspect = aspect;
     this.camera.up.set(-slope * far, 1, 0).normalize();
-    this.camera.position.set(x + distance * 0.05, y + distance * 0.13, distance);
+    const yaw = 0.05 + this.view.yaw, pitch = 0.13 + this.view.pitch;
+    this.camera.position.set(
+      x + distance * Math.sin(yaw) * Math.cos(pitch), y + distance * Math.sin(pitch), distance * Math.cos(yaw) * Math.cos(pitch));
     this.camera.lookAt(x, y, 0);
     this.camera.setViewOffset(width, height, 0, (0.5 - this.centre) * height, width, height);
 

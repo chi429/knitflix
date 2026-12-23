@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { ROW, BEND, STRIDE } from './paths.js';
 
-const PLIES = 3, SIDES = 6, RING = SIDES + 1;   // one extra vertex closes the texture seam
+const PLIES = 3;
 const PLY_OFFSET = 0.09, PLY_RADIUS = 0.108;
 const TWIST = (2 * Math.PI) / 1.15;             // one full twist every 1.15 stitch widths
 const HAIRS = 3;                                // loose fibres per sample
@@ -116,18 +116,21 @@ const active = (shader, body) => {
     .replace('#include <begin_vertex>', `#include <begin_vertex>\nvActive = clamp(shade.z, 0.0, 1.0);\n${body}`);
 };
 
-/** A dark edge round the stitch being made, so you can see which strand lies on top. */
+/** A thin shadow round the stitch being made, so you can see which strand lies on top. */
 function edge(colour) {
-  const m = new THREE.MeshBasicMaterial({ color: new THREE.Color(colour).multiplyScalar(0.13), side: THREE.BackSide });
-  m.onBeforeCompile = (shader) => active(shader, 'transformed += normal * mix(0.008, 0.036, vActive);');
+  const m = new THREE.MeshBasicMaterial({ color: new THREE.Color(colour).multiplyScalar(0.2), side: THREE.BackSide });
+  m.onBeforeCompile = (shader) => active(shader, 'transformed += normal * mix(0.004, 0.015, vActive);');
   m.customProgramCacheKey = () => 'edge';
   return m;
 }
 
-/** The part of the stitch that runs behind a needle, seen through it. Drawn after the needles, before the yarn. */
+const dots = { value: 8 };
+export const setDots = (pixels) => { dots.value = pixels; };
+
+/** The part of the stitch that runs behind a needle, seen through it as dots, like the dotted arrow. Drawn after the needles, before the yarn. */
 function hidden(colour) {
   const m = new THREE.MeshBasicMaterial({
-    color: new THREE.Color(colour).multiplyScalar(0.75), depthFunc: THREE.GreaterDepth, depthWrite: false,
+    color: new THREE.Color(colour).multiplyScalar(0.6), depthFunc: THREE.GreaterDepth, depthWrite: false,
     // each pixel once, however many plies lie behind it
     stencilWrite: true, stencilRef: 1, stencilFunc: THREE.NotEqualStencilFunc, stencilZPass: THREE.ReplaceStencilOp,
     blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
@@ -135,9 +138,10 @@ function hidden(colour) {
   });
   m.onBeforeCompile = (shader) => {
     active(shader, '');
+    shader.uniforms.uDot = dots;
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vActive;')
-      .replace('#include <opaque_fragment>', 'if (vActive < 0.35) discard;\ndiffuseColor.a = 0.5;\n#include <opaque_fragment>');
+      .replace('#include <common>', '#include <common>\nvarying float vActive; uniform float uDot;')
+      .replace('#include <opaque_fragment>', 'if (vActive < 0.35) discard;\nvec2 cell = fract(mat2(0.707, -0.707, 0.707, 0.707) * gl_FragCoord.xy / uDot) - 0.5;\ndiffuseColor.a = 0.16 + 0.6 * (1.0 - smoothstep(0.2, 0.32, length(cell)));\n#include <opaque_fragment>');
   };
   m.customProgramCacheKey = () => 'hidden';
   return m;
@@ -146,8 +150,10 @@ function hidden(colour) {
 const hash = (n) => { const s = Math.sin(n * 127.1) * 43758.5453; return s - Math.floor(s); };
 
 export class Yarn extends THREE.Group {
-  constructor(max, { wool, fuzz, shadow, edge, hidden }) {
+  constructor(max, { wool, fuzz, shadow, edge, hidden }, sides = 6) {
     super();
+    const SIDES = this.sides = sides, RING = SIDES + 1; // one extra vertex closes the texture seam
+    this.circle = Array.from({ length: RING }, (_, k) => [Math.cos((k / SIDES) * 2 * Math.PI), Math.sin((k / SIDES) * 2 * Math.PI)]);
     this.renderOrder = 1; // after the needles
     this.max = max;
     const verts = max * PLIES * RING;
@@ -204,9 +210,9 @@ export class Yarn extends THREE.Group {
     if (extra.length) { extra[0].material = hidden; extra[1].material = edge; }
   }
 
-  /** samples: x, y, z, depth, focus for each point, evenly spaced along the yarn. */
+  /** samples: x, y, z, depth, focus for each point, along the yarn. */
   update(samples, count) {
-    const n = Math.min(count, this.max);
+    const n = Math.min(count, this.max), SIDES = this.sides, RING = SIDES + 1, circle = this.circle;
     const { position, normal, uv, shade } = this.surface.attributes;
     const [P, N, U, S, H] = [position.array, normal.array, uv.array, shade.array, this.hair.attributes.position.array];
     let nx = 0, ny = 0, nz = 1, arc = 0, v = 0, h = 0;
@@ -224,7 +230,7 @@ export class Yarn extends THREE.Group {
       nx /= nl; ny /= nl; nz /= nl;
       const bx = ty * nz - tz * ny, by = tz * nx - tx * nz, bz = tx * ny - ty * nx;
 
-      const end = Math.min(1, 0.15 + Math.min(i, n - 1 - i) * 0.4); // closes the cut ends
+      const end = Math.min(1, 0.15 + Math.min(i, n - 1 - i) * 0.3); // closes the cut ends
       const offset = PLY_OFFSET * end, radius = PLY_RADIUS * end;
       for (let p = 0; p < PLIES; p++) {
         const turn = (p / PLIES) * 2 * Math.PI + arc * TWIST;
@@ -232,7 +238,7 @@ export class Yarn extends THREE.Group {
         const ox = c * nx + s * bx, oy = c * ny + s * by, oz = c * nz + s * bz;    // away from the middle
         const sx = -s * nx + c * bx, sy = -s * ny + c * by, sz = -s * nz + c * bz; // sideways
         for (let k = 0; k < RING; k++, v++) {
-          const f = (k / SIDES) * 2 * Math.PI, cf = Math.cos(f), sf = Math.sin(f);
+          const cf = circle[k][0], sf = circle[k][1];
           const dx = cf * ox + sf * sx, dy = cf * oy + sf * sy, dz = cf * oz + sf * sz;
           P[v * 3] = x + ox * offset + dx * radius;
           P[v * 3 + 1] = y + oy * offset + dy * radius;

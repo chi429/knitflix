@@ -3,7 +3,7 @@ import { handle } from './paths.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const STEPS = 28;
-const TAG_AT = [[-30, -24], [14, 32], [-48, 12], null]; // the word "back" or "front", beside the arrow's end
+const TAG_AT = [[-30, -24], [14, 32], [-48, 12], null, null]; // the word "back" or "front", beside the arrow's end
 
 // A pixel hand. # = outline, o = inside; the fingertip is at the top.
 const HAND = `
@@ -31,10 +31,11 @@ const make = (tag, cls, parent) => {
 const join = (pts) => pts.map((p) => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ');
 
 /** Is this part of the movement behind the needles, as we look at them? */
-const isBehind = (move, progress, z) => (move === 1 ? progress < 0.55 : move !== 3 && z < -0.05);
+const isBehind = (move, progress, z) => (move === 1 ? progress < 0.52 : move < 3 && z < -0.05);
 
 export class Guide {
   constructor(svg, words) {
+    this.svg = svg;
     this.words = words; // { front, back }
     this.casing = make('polyline', 'g-casing', svg);
     this.behind = make('polyline', 'g-behind', svg);
@@ -56,7 +57,7 @@ export class Guide {
 
   /** Where each movement runs on the screen. Needed again whenever the screen changes size. */
   measure(project) {
-    this.routes = [0, 1, 2, 3].map((move) => Array.from({ length: STEPS + 1 }, (_, i) => {
+    this.routes = [0, 1, 2, 3, 4].map((move) => Array.from({ length: STEPS + 1 }, (_, i) => {
       const at = handle(move, i / STEPS);
       return [...project(at), isBehind(move, i / STEPS, at[2])];
     }));
@@ -87,6 +88,7 @@ export class Guide {
 
     if (move === this.move) return;
     this.move = move;
+    this.svg.animate([{ opacity: 0 }, { opacity: 0, offset: 0.35 }, { opacity: 1 }], 480); // a breath between two steps
     const route = this.routes[move];
     const from = route.findLast((p) => Math.hypot(end[0] - p[0], end[1] - p[1]) > 16) ?? route[0];
     const size = Math.hypot(end[0] - from[0], end[1] - from[1]) || 1;

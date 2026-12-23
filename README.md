@@ -154,11 +154,11 @@ Then the page will be available at:
 
 A feel test: 12 stitches, knit stitch only, turning at the end of each row. Three.js draws it; unlike the app, these files are bundled by Vite.
 
-- `play/src/stitches.js`: the rules (moves, rows, evenness). `trace.js`: how a thumb movement becomes progress.
-- `play/src/paths.js`: where the needles and every loop of yarn are at any instant. Plain maths, no 3D.
-- `play/src/yarn.js`, `scene.js`: yarn, needles, light and camera. Rows alternate between two colours, the stitch being made has a dark edge, and yarn behind a needle shows through it, so you can tell front from back.
+- `play/src/stitches.js`: the rules (moves, rows, tension). A new stitch is loose until you pull the yarn; pulling is optional. `trace.js`: how a thumb movement becomes progress.
+- `play/src/paths.js`: where the needles and every loop of yarn are at any instant. Plain maths, no 3D. The stitch being made is kept under tension (`tighten`), so it lies smooth round the needles.
+- `play/src/yarn.js`, `scene.js`: yarn, needles, light and camera. Rows alternate between two colours, the stitch being made has a dark edge, and yarn behind a needle shows through it as dots, so you can tell front from back.
 - `play/src/guide.js`: the arrow, grab ring and hand drawn on the knitting. Solid line = in front of the needles, dots = behind them. The arrow uses the same movement as the needle or yarn it belongs to.
-- `play/src/main.js`: touch, the demonstration stitch (first visit, or the `?` button) and screen text. `sound.js`: synthesised sounds.
+- `play/src/main.js`: touch (every step ends with a stop), turning the view, the demonstration stitch (first visit, or the `?` button) and screen text. `sound.js`: synthesised sounds.
 - `npm test` checks the rules, that sloppy thumbs still knit, and that drawn yarn never cuts through a needle or jumps.
 - Open `/play/?fps` to see the frame rate on a device.
 

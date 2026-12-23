@@ -49,9 +49,9 @@ body {
   background: var(--surface); border-top: 2px solid var(--ink);
 }
 #guidePanel { height: 100%; display: flex; flex-direction: column; align-items: center; gap: var(--s-2); transition: opacity 0.2s; }
-#moves { display: flex; gap: 6px; list-style: none; padding: 0; }
+#moves { display: flex; gap: 5px; list-style: none; padding: 0; }
 #moves li {
-  padding: 5px 9px; font-size: 13px; font-weight: 700; line-height: 1.2; white-space: nowrap;
+  padding: 5px 7px; font-size: 13px; font-weight: 700; line-height: 1.2; white-space: nowrap;
   color: var(--ink3); background: var(--surface); border: 2px solid rgba(51, 34, 68, 0.22);
 }
 #moves li.on { color: var(--ink); background: var(--iris); border-color: var(--ink); }
@@ -85,6 +85,31 @@ body {
 .g-hand-ink { fill: var(--ink); }
 .g-hand-skin { fill: #fff; }
 
+/* How tight is the newest stitch? */
+#feel {
+  position: absolute; z-index: 1; left: 0; top: 0; width: 132px; margin-left: -66px; padding: 5px 8px 8px;
+  text-align: center; background: var(--surface); border: 2px solid var(--ink); box-shadow: 3px 3px 0 rgba(51, 34, 68, 0.18);
+  opacity: 0; transition: opacity 0.2s; pointer-events: none;
+}
+.feeling #feel { opacity: 1; }
+#feelWord { font-size: 14px; font-weight: 700; line-height: 1.5; }
+.scale { position: relative; display: grid; grid-template-columns: 46fr 28fr 26fr; gap: 2px; height: 8px; }
+.scale i { background: #e4d6f3; }
+.scale i:nth-child(2) { background: #3fae7c; }
+#feelMark { position: absolute; top: -3px; width: 6px; height: 14px; margin-left: -3px; background: var(--ink); outline: 2px solid var(--surface); }
+
+#look {
+  position: absolute; z-index: 2; right: var(--s-4); bottom: calc(var(--pad-h) + var(--s-3));
+  display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px 0 10px;
+  font: 700 14px var(--font-ui); color: var(--ink); background: var(--surface);
+  border: 2px solid var(--ink); border-radius: 0; box-shadow: 3px 3px 0 rgba(51, 34, 68, 0.18); cursor: pointer;
+}
+#look svg { width: 22px; height: 22px; fill: currentColor; shape-rendering: crispEdges; }
+#look:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 rgba(51, 34, 68, 0.18); }
+#look[aria-pressed="true"] { background: var(--iris); }
+.is-turning #look { visibility: hidden; }
+.looking #moves { opacity: 0.35; }
+
 #rowEnd {
   position: absolute; left: var(--s-4); right: var(--s-4); top: var(--s-4);
   text-align: center; opacity: 0; transition: opacity 0.25s; pointer-events: none;
@@ -107,7 +132,7 @@ body {
 .row-done.is-turning #turnBtn { visibility: hidden; }
 
 #failed { position: absolute; z-index: 4; inset: 30% var(--s-5) auto; padding: var(--s-4); background: var(--surface); border: 2px solid var(--ink); font-size: 15px; line-height: 1.6; }
-.no-3d #pad, .no-3d #area, .no-3d #guide, .no-3d #show { display: none; }
+.no-3d #pad, .no-3d #area, .no-3d #guide, .no-3d #show, .no-3d #look, .no-3d #feel { display: none; }
 #speed { position: absolute; z-index: 5; left: 0; right: 0; top: calc(72px + env(safe-area-inset-top, 0px)); text-align: center; font-size: 11px; font-variant-numeric: tabular-nums; pointer-events: none; }
 
 @media (prefers-reduced-motion: reduce) { #guidePanel, #rowEnd { transition: none; } .g-ring circle { animation: none; } }

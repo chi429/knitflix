@@ -44,6 +44,16 @@ test('dc follows the country of the pattern', () => {
   assert.match(unclear, /dc \(UK terms\).*短針/);
 });
 
+test('crochet patterns carry both countries, so comparisons are right', () => {
+  assert.match(termsFor('3 ch, 1 dc, 1 htr', 'zh'), /US dc \/ UK tr \(長針\); US tr \/ UK dtr \(長長針\)/);
+  assert.match(termsFor('ch 3, dc in next st', 'en'), /US sc \/ UK dc; US hdc/);
+  assert.doesNotMatch(termsFor('k2, p2', 'zh'), /countries/);
+});
+
+test('"as they appear" means knit the knits, purl the purls', () => {
+  assert.match(termsFor('Row 2 (WS): work sts as they appear.', 'zh'), /見到下針就織下針，見到上針就織上針/);
+});
+
 test('sl st is a slipped stitch in knitting and a joining stitch in crochet', () => {
   assert.match(zhOf('k3, sl st purlwise')['sl st'], /^滑針/);
   assert.equal(zhOf('ch 4, sl st to join')['sl st'], '引拔針');

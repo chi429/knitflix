@@ -24,6 +24,7 @@ const TERMS = [
   ['st st', 'stockinette stitch', '平針（正面織下針，反面織上針）', /\bst\.? st\b|\bstock(inette|ing)\b/i],
   ['garter st', 'garter stitch', '起伏針（來回織時，每行都織下針）', /\bgarter\b/i],
   ['rib', 'ribbing', '羅紋（下針同上針相間）', /\brib(bing)?\b/i],
+  ['sts as they appear', 'knit the stitches that look like knits, purl the ones that look like purls', '見到下針就織下針，見到上針就織上針', /\bas (they|it) (appear|present|face|look)s?\b/i],
   ['CO', 'cast on', '起針', /\bco\b|\bcast(ing)? on\b/i],
   ['BO', 'bind off / cast off', '收針', /\bbo\b|\b(bind|cast)(ing)? off\b/i],
   ['pm', 'place marker', '放記號圈', /\bpm\b|\bplace marker\b/i],
@@ -51,6 +52,10 @@ const TERMS = [
   ['gauge', 'gauge (UK: tension)', '密度', /\bgauge\b|\btension\b/i],
 ];
 
+// Sent with any crochet pattern whose stitches change name between countries, so a
+// "careful, US and UK differ" note has the facts for both sides.
+const US_UK = [['sc', 'dc', '短針'], ['hdc', 'htr', '中長針'], ['dc', 'tr', '長針'], ['tr', 'dtr', '長長針']];
+
 // 'US', 'UK', or '' when the pattern gives no clue.
 function crochetCountry(pattern) {
   const says = (country) => new RegExp(`\\b${country}\\b[\\w\\s]{0,12}\\bterm`, 'i').test(pattern);
@@ -65,12 +70,16 @@ function crochetCountry(pattern) {
 export function termsFor(pattern, lang) {
   const craft = /\b(crochet|hook|sc|hdc|dc|htr|tr|ch)\d*\b/i.test(pattern) ? 'crochet' : 'knitting';
   const country = crochetCountry(pattern);
-  return TERMS
+  const rows = TERMS
     .filter(([, , , spot, when]) => spot.test(pattern) && (
       !when || when === craft || when === country || (!country && (when === 'US' || when === 'UK'))))
     .map(([abbr, en, zh, , when]) => {
       const only = when === 'US' || when === 'UK' ? ` (${when} terms)` : '';
       return lang === 'en' ? `${abbr}${only} = ${en}` : `${abbr}${only} = ${en} = ${zh}`;
-    })
-    .join('\n');
+    });
+  if (/\b(sc|hdc|dc|htr|tr|dtr)\d*\b/i.test(pattern)) {
+    rows.push('If you compare countries, the same stitch is called: ' + US_UK
+      .map(([us, uk, zh]) => `US ${us} / UK ${uk}${lang === 'en' ? '' : ` (${zh})`}`).join('; '));
+  }
+  return rows.join('\n');
 }

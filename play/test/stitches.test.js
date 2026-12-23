@@ -118,3 +118,15 @@ test('after a stitch, up or right pulls the yarn; left, or up-left, starts the n
     }
   }
 });
+
+test('lifting the thumb finishes a step that is nearly done, and only then', () => {
+  const k = new Knitting();
+  k.advance(0.6);
+  assert.deepEqual(k.settle(), []);
+  assert.equal(k.move, 0);
+  k.advance(0.3);
+  assert.deepEqual(k.settle().map((e) => e.type), ['move']);
+  assert.equal(k.move, 1);
+  assert.ok(k.progress < 0.01);
+  assert.deepEqual(k.settle(), []);
+});

@@ -384,6 +384,7 @@ function move(x, y, now) {
 /** The thumb is lifted. The last stitch of a row has been pulled, or left as it is: the row is done. */
 function letGo() {
   const last = work.checking && work.done === STITCHES && going;
+  if (!looking && !work.turning) happened(work.settle());
   tugging = false;
   stopped = null;
   going = null;

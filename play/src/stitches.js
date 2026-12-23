@@ -9,6 +9,8 @@ const LEFT_ALONE = 1.1;    // not pulled: knitting on takes up most of the slack
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
+const NEARLY = 0.88;
+
 export class Knitting {
   constructor({ stitches = 12 } = {}) {
     this.stitches = stitches;
@@ -61,6 +63,11 @@ export class Knitting {
 
   /** 'loose', 'right' or 'tight': the newest stitch. */
   get feel() { return this.current.length ? feel(this.current.at(-1).size) : null; }
+
+  /** The thumb is lifted: a move that is nearly done finishes itself. */
+  settle() {
+    return this.progress >= NEARLY ? this.advance(1.001 - this.progress) : [];
+  }
 
   /** The last stitch has been looked at: the row is done. */
   finishRow() {

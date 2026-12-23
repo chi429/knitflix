@@ -25,7 +25,7 @@ body {
   padding: calc(var(--s-3) + env(safe-area-inset-top, 0px)) var(--s-4) var(--s-2);
   pointer-events: none;
 }
-.where { position: absolute; left: 50%; transform: translateX(-50%); text-align: center; white-space: nowrap; }
+.where { position: absolute; left: 50%; transform: translateX(-50%); padding: 0 8px; text-align: center; white-space: nowrap; background: rgba(251, 243, 255, 0.85); }
 .tools { display: flex; gap: var(--s-2); }
 .where h1 { font-size: 17px; font-weight: 900; line-height: 1.3; }
 .where p { font-size: 13px; font-weight: 500; color: var(--ink2); font-variant-numeric: tabular-nums; }

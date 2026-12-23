@@ -1,46 +1,42 @@
-/* Knitflix design tokens: colours, type, spacing. Shared by the app and the landing. */
+/* Knitflix design tokens: 日織夜織. The page is always cream; the sky, header, tab bar and
+   main button change between day and night (html[data-look], set by look.js). */
 :root {
-  /* Pastel · 日系 · Sailor Moon–inspired · futuristic iridescent · 8-bit */
-  --bg: #fbf0ff;          /* lavender-milk base (slightly stronger) */
-  --surface: #ffffff;
-  --surface2: #fffaff;    /* sakura wash */
+  --paper: #FAF5EA;
+  --field: #F1E8D8;       /* inputs */
+  --soft: #EADDC6;        /* quiet buttons, chosen chips */
+  --line: #DDCFB6;
+  --ink: #2B1B16;
+  --ink2: #6B574C;        /* second-level text */
+  --hint: #756254;        /* placeholders */
+  --terracotta: #B1492C;  /* yarn knitted by day; also links and errors */
+  --marigold: #F0AE2B;    /* yarn knitted by night */
+  --natural: #C9A77E;     /* rows from before the app kept day and night */
 
-  --rust: #ff99cc;        /* bright sakura pink */
-  --gold: #cc99ff;        /* moon lavender */
-  --sage: #99ffff;        /* mint / transformation flash */
-  --moon: #ffffcc;        /* sailor moon yellow */
+  --sky: #EFA91E;
+  --bar: var(--paper);
+  --bar-ink: var(--ink);
+  --bar-mute: var(--ink2);
+  --bar-on: var(--terracotta);
+  --bar-line: var(--line);
+  --go: var(--terracotta);
+  --go-ink: #FFFFFF;
+  --desk: #E7DAC2;        /* around the phone-width column on a big screen */
 
-  --danger: #c2185b;      /* error text: readable on white, unlike --rust */
-  --ink: #332244;         /* deep purple ink */
-  --ink2: rgba(51,34,68,0.85);
-  --ink3: rgba(51,34,68,0.65);
-  --border: rgba(204,153,255,0.3);
-  --shadow: rgba(51,34,68,0.12);
-  --header-h: 64px;
+  --font: 'Chiron GoRound TC', 'PingFang HK', 'Noto Sans TC', 'Microsoft JhengHei', sans-serif;
+  --header-h: 56px;
   --tab-h: 76px;
+  --safe-t: env(safe-area-inset-top, 0px);
   --safe-b: env(safe-area-inset-bottom, 0px);
-  --px: 1px;
-  --radius: 0px;          /* Pixel style: no rounded corners */
-  --radius-sm: 0px;
-  --radius-lg: 0px;
-  --radius-pill: 0px;
-  --stroke: rgba(204,153,255,0.2);
-  --stroke-strong: rgba(204,153,255,0.4);
-  --iris: linear-gradient(125deg, #ffb7ff 0%, #cc99ff 35%, #99ccff 65%, #b2e0ff 100%);
-  
-  --font-logo: 'Silkscreen', monospace;
-  --font-ui: 'Noto Sans HK', sans-serif;
-  --font-body: 'Noto Sans HK', sans-serif;
-  --font-display: 'Noto Sans HK', sans-serif;
-  
-  --grid-line: rgba(204,153,255,0.22);
-
-  /* ── SPACING SCALE ── */
-  --s-1: 4px;
-  --s-2: 8px;
-  --s-3: 12px;
-  --s-4: 16px;
-  --s-5: 24px;
-  --s-6: 32px;
-  --s-7: 48px;
+  --gutter: 20px;
+}
+:root[data-look="night"] {
+  --sky: #2B1B16;
+  --bar: var(--ink);
+  --bar-ink: var(--paper);
+  --bar-mute: #CDB9A3;
+  --bar-on: var(--marigold);
+  --bar-line: #4A3026;
+  --go: var(--marigold);
+  --go-ink: var(--ink);
+  --desk: #1C110D;
 }

@@ -89,7 +89,7 @@
       if (trimmed.startsWith('## ')) {
         table = null;
         // A continued pattern repeats its heading: show it once.
-        if (!headings.has(trimmed)) out.append(el('div', 'card-label pat-h', trimmed.slice(3)));
+        if (!headings.has(trimmed)) out.append(el('h2', 'pat-h', trimmed.slice(3)));
         headings.add(trimmed);
         return;
       }
@@ -172,9 +172,12 @@
   // ── Actions ─────────────────────────────────────────────
 
   window.patternSample = function () {
-    $('patIn').value = SAMPLE;
+    const input = $('patIn');
+    input.value = SAMPLE;
     updateCount();
-    $('patIn').focus();
+    input.focus();
+    input.setSelectionRange(0, 0);
+    input.scrollTop = 0;
   };
 
   window.patternStop = function () {

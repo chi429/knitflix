@@ -1,119 +1,58 @@
-// Reference feature (render tables from REF data)
+// Reference: stitch symbols, UK↔US names, hook and needle sizes (tables from REF data)
 
-function _esc(s) {
-  return String(s ?? '')
-    .replaceAll('&','&amp;')
-    .replaceAll('<','&lt;')
-    .replaceAll('>','&gt;')
-    .replaceAll('"','&quot;')
-    .replaceAll("'","&#39;");
-}
+let refTab = 'sym-crochet';
 
-// Table heading in the current language (these are redrawn on every language change).
-function _head(zh, en) {
-  return `<div>${_esc(lang === 'zh' ? zh : en)}</div>`;
-}
-
-function _symbol(r) {
-  return r.svg
-    ? `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="${_esc(r.svg)}"/></svg>`
-    : _esc(r.ico);
-}
-
-function _yarnTagClass(tag) {
-  const t = (tag || '').toLowerCase();
-  if (t.includes('lace') || t.includes('fingering')) return 'ytag ytag-lace';
-  return 'ytag ytag-yarn';
-}
-
-window.renderReference = function renderReference(force) {
-  const ref = window.REF;
-  if (!ref) return;
-  const shouldReset = !!force;
-
-  // Crochet symbols
-  const crochetEl = document.getElementById('symCrochetTable');
-  if (crochetEl && (shouldReset || crochetEl.childElementCount === 0)) {
-    if (shouldReset) crochetEl.innerHTML = '';
-    crochetEl.innerHTML = [
-      `<div class="sym-row hdr"><div></div>${_head('鈎針', 'Crochet')}${_head('針織對應', 'Knit Equiv')}</div>`,
-      ...ref.symbols.crochet.map(r => {
-        const name = lang === 'zh' ? r.nameZh : r.nameEn;
-        const equiv = lang === 'zh' ? r.equivZh : r.equivEn;
-        return `<div class="sym-row">
-          <div class="sym-ico">${_symbol(r)}</div>
-          <div><div class="sn">${_esc(name)}</div><div class="sd">${_esc(r.abbr)}</div></div>
-          <div><div class="se">${_esc(equiv)}</div></div>
-        </div>`;
-      })
-    ].join('');
-  }
-
-  // Knit symbols
-  const knitEl = document.getElementById('symKnitTable');
-  if (knitEl && (shouldReset || knitEl.childElementCount === 0)) {
-    if (shouldReset) knitEl.innerHTML = '';
-    knitEl.innerHTML = [
-      `<div class="sym-row hdr"><div></div>${_head('針織', 'Knitting')}${_head('鈎針對應', 'Crochet Equiv')}</div>`,
-      ...ref.symbols.knit.map(r => {
-        const name = lang === 'zh' ? r.nameZh : r.nameEn;
-        return `<div class="sym-row">
-          <div class="sym-ico">${_symbol(r)}</div>
-          <div><div class="sn">${_esc(name)}</div><div class="sd">${_esc(r.abbr)}</div></div>
-          <div><div class="se">${_esc(r.equiv)}</div></div>
-        </div>`;
-      })
-    ].join('');
-  }
-
-  // UK <-> US
-  const ukUsEl = document.getElementById('ukUsTable');
-  if (ukUsEl && (shouldReset || ukUsEl.childElementCount === 0)) {
-    if (shouldReset) ukUsEl.innerHTML = '';
-    ukUsEl.innerHTML = [
-      `<div class="sym-row hdr"><div></div><div>US</div><div>UK</div></div>`,
-      ...ref.symbols.ukUs.map(r => {
-        return `<div class="sym-row">
-          <div class="sym-ico" style="font-size:11px">${_esc(r.abbr)}</div>
-          <div><div class="sn">${_esc(r.us)}</div></div>
-          <div><div class="se">${_esc(r.uk)}</div></div>
-        </div>`;
-      })
-    ].join('');
-  }
-
-  // Hook sizes
-  const hookEl = document.getElementById('hookSizeTable');
-  if (hookEl && (shouldReset || hookEl.childElementCount === 0)) {
-    if (shouldReset) hookEl.innerHTML = '';
-    hookEl.innerHTML = `<table class="size-tbl">
-      <thead><tr><th>mm</th><th>US</th><th>JP</th><th>${lang === 'zh' ? '線材' : 'Yarn'}</th></tr></thead>
-      <tbody>
-        ${ref.sizes.hooks.map(r => `<tr>
-          <td class="mm-val">${_esc(r.mm)}</td>
-          <td>${_esc(r.us)}</td>
-          <td>${_esc(r.jp)}</td>
-          <td><span class="${_yarnTagClass(r.yarnTag)}">${_esc(r.yarnTag)}</span></td>
-        </tr>`).join('')}
-      </tbody>
-    </table>`;
-  }
-
-  // Needle sizes
-  const needleEl = document.getElementById('needleSizeTable');
-  if (needleEl && (shouldReset || needleEl.childElementCount === 0)) {
-    if (shouldReset) needleEl.innerHTML = '';
-    needleEl.innerHTML = `<table class="size-tbl">
-      <thead><tr><th>mm</th><th>US</th><th>UK</th><th>${lang === 'zh' ? '線材' : 'Yarn'}</th></tr></thead>
-      <tbody>
-        ${ref.sizes.needles.map(r => `<tr>
-          <td class="mm-val">${_esc(r.mm)}</td>
-          <td>${_esc(r.us)}</td>
-          <td>${_esc(r.uk)}</td>
-          <td><span class="${_yarnTagClass(r.yarnTag)}">${_esc(r.yarnTag)}</span></td>
-        </tr>`).join('')}
-      </tbody>
-    </table>`;
-  }
+window.setRef = function setRef(id, btn) {
+  refTab = id;
+  choose(btn);
+  document.querySelectorAll('#p-ref .ref-pane').forEach(el => { el.hidden = el.id !== id; });
+  drawScene('ref');
 };
 
+const _esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const stitch = (x, colour, width) => `<path d="${_esc(x.svg)}" fill="${x.solid ? colour : 'none'}" stroke="${colour}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round"/>`;
+
+window.renderReference = function renderReference() {
+  const { symbols, sizes } = window.REF;
+  const table = (id, cls, heads, rows) => {
+    document.getElementById(id).innerHTML = `<table class="ref-tbl ${cls}"><thead><tr>${heads.map(h => `<th scope="col">${h}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+  };
+  const symbol = (x) => `<svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true">${stitch(x, 'currentColor', 1.8)}</svg>`;
+  const name = (x) => `<b>${_esc(tr(x.nameZh, x.nameEn))}</b><small>${_esc(x.abbr)}</small>`;
+  const dot = (mm) => `<svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><circle cx="15" cy="16" r="${mm * 1.45}" fill="${ART.RED}"/></svg>`;
+  const size = (key) => (x) => [dot(x.mm), `<b>${_esc(x.mm)}</b>`, _esc(x.us), _esc(x[key]), `<span class="muted">${_esc(x.yarnTag)}</span>`];
+  const yarn = tr('線材', 'Yarn');
+
+  table('symCrochetTable', 'is-sym', ['', tr('鈎針', 'Crochet'), tr('針織對應', 'In knitting')], symbols.crochet.map(x => [symbol(x), name(x), _esc(tr(x.equivZh, x.equivEn))]));
+  table('symKnitTable', 'is-sym', ['', tr('針織', 'Knitting'), tr('鈎針對應', 'In crochet')], symbols.knit.map(x => [symbol(x), name(x), _esc(x.equiv)]));
+  table('ukUsTable', 'is-uk', ['US', 'UK', tr('縮寫', 'Abbr.')], symbols.ukUs.map(x => [`<b>${_esc(x.us)}</b>`, _esc(x.uk), `<span class="muted">${_esc(x.abbr)}</span>`]));
+  table('hookSizeTable', 'is-size', ['', 'mm', 'US', 'JP', yarn], sizes.hooks.map(size('jp')));
+  table('needleSizeTable', 'is-size', ['', 'mm', 'US', 'UK', yarn], sizes.needles.map(size('uk')));
+};
+
+// Symbols cast on to a needle, or the sizes as circles in true proportion.
+SCENES.ref = (W, H, t, look) => {
+  const { symbols, sizes } = window.REF, ground = H - 18, n = ART.f;
+  function castOn(list) {
+    const gap = Math.min(list.length > 6 ? 44 : 50, (W - 100) / (list.length - 1)), x0 = W / 2 - (list.length - 1) * gap / 2, y = 52;
+    let loops = '', hung = '';
+    list.forEach((x, i) => {
+      const at = x0 + i * gap;
+      loops += `M${n(at - 7)} ${y + 19}C${n(at - 9)} ${y + 6} ${n(at - 7)} ${y - 9} ${n(at)} ${y - 9}S${n(at + 9)} ${y + 6} ${n(at + 7)} ${y + 19}`;
+      hung += `<g transform="translate(${n(at - 14)} ${y + 19}) scale(1.17)">${stitch(x, t.text, 2)}</g>`;
+    });
+    return ART.needle(x0 - 34, W - x0 + 36, y, 5.5, t.needle) + ART.line(loops, t.strand, 3) + hung;
+  }
+  function gauge(list) {
+    const all = list.reduce((sum, x) => sum + +x.mm, 0), k = Math.min(4.6, (W - 60) / (all + (list.length - 1) * 1.2)), gap = (W - 60 - all * k) / (list.length - 1);
+    let x = 30;
+    return list.map(({ mm }) => {
+      const r = mm * k / 2, cx = x + r;
+      x += 2 * r + gap;
+      return `<circle cx="${n(cx)}" cy="${n(ART.hillY(cx, W, ground) - r - 16)}" r="${n(r)}" fill="${look === 'night' ? ART.GOLD : ART.PAPER}"/>`;
+    }).join('');
+  }
+  return ART.svg(W, H, ART.sky(t, look, W, H, ground, 9, [[24, 24, 3], [368, 30, 4], [14, 104, 3], [374, 104, 3]])
+    + (refTab === 'hook-sz' ? gauge(sizes.hooks) : refTab === 'knit-sz' ? gauge(sizes.needles)
+      : castOn(refTab === 'sym-knit' || refTab === 'pat-ai' ? symbols.knit : symbols.crochet)));
+};

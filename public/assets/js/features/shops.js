@@ -1,125 +1,161 @@
-// Shops feature (render + filtering)
+// Shops feature: our own list (from the Google Sheet) and a live search nearby (OpenStreetMap)
 
 let shopMode = 'curated'; // 'curated' | 'osm'
+let openShop = null;      // nameEn of the shop that is unfolded; null: the first one, '' : none
 let lastOsmResults = [];
 let lastOsmSearch = null; // { mode: 'geo' } or { mode: 'place', place }, for the Retry button
-let osmPlaceOptionsOpen = false;
+let osmByPlace = false;
 
 window.setShopMode = function setShopMode(mode, btn) {
   shopMode = mode;
-  document.querySelectorAll('#shopModeChips .chip').forEach(c => c.classList.remove('on'));
-  btn?.classList.add('on');
-  const curated = document.getElementById('shopsCurated');
-  const osm = document.getElementById('shopsOsm');
-  curated?.classList.toggle('is-hidden', mode !== 'curated');
-  osm?.classList.toggle('is-hidden', mode !== 'osm');
-  if (mode === 'curated') window.renderShops();
-  if (mode === 'osm') window.renderOsmShops();
+  choose(btn);
+  document.getElementById('shopsCurated').hidden = mode !== 'curated';
+  document.getElementById('shopsOsm').hidden = mode !== 'osm';
+  renderShops();
 };
 
-window.toggleShopFilters = function toggleShopFilters() {
-  const chips = document.getElementById('areaChips');
-  chips?.classList.toggle('is-hidden');
+window.toggleOsmPlace = function toggleOsmPlace() {
+  osmByPlace = !osmByPlace;
+  document.getElementById('osmPlaceWrap').hidden = !osmByPlace;
+  renderOsmMode();
+  if (osmByPlace) document.getElementById('osmPlace').focus();
 };
 
-window.toggleOsmPlaceOptions = function toggleOsmPlaceOptions(force) {
-  osmPlaceOptionsOpen = typeof force === 'boolean' ? force : !osmPlaceOptionsOpen;
-  const wrap = document.getElementById('osmPlaceWrap');
-  const btn = document.getElementById('osmPlaceToggle');
-  const geoBtn = document.getElementById('osmGeoBtn');
-  const radiusEl = document.getElementById('osmRadius');
-  const keywordEl = document.getElementById('osmKeyword');
-  wrap?.classList.toggle('is-hidden', !osmPlaceOptionsOpen);
-  if (btn) {
-    btn.classList.toggle('on', osmPlaceOptionsOpen);
-    btn.setAttribute('aria-expanded', osmPlaceOptionsOpen ? 'true' : 'false');
-  }
-  // If user chose "No GPS", disable the GPS search button to avoid confusion.
-  if (geoBtn) geoBtn.disabled = osmPlaceOptionsOpen;
-  if (radiusEl) radiusEl.disabled = osmPlaceOptionsOpen;
-  if (keywordEl) keywordEl.disabled = osmPlaceOptionsOpen;
-  if (osmPlaceOptionsOpen) document.getElementById('osmPlace')?.focus();
+function renderOsmMode() {
+  document.getElementById('osmGo').textContent = osmByPlace ? tr('用地區搜尋', 'Search this place') : tr('用我位置搜尋', 'Search near me');
+  document.getElementById('osmSwap').textContent = osmByPlace ? tr('用返我嘅位置', 'Use my location instead') : tr('唔用定位：輸入地區', 'No GPS: type a place');
+  document.getElementById('osmNote').textContent = (osmByPlace ? '' : tr('會問你攞定位權限，只用嚟搵附近舖頭，唔會儲存。', 'We’ll ask for your location, only to find shops nearby. Nothing is stored. '))
+    + tr('資料來自 OpenStreetMap，結果可能因地區而有差異。', 'Data from OpenStreetMap; coverage varies by area.');
+}
+
+window.osmSearch = function osmSearch() {
+  if (osmByPlace) window.searchOsmByPlace();
+  else window.searchOsmShops();
 };
 
 function setOsmRetryVisible(on) {
-  document.getElementById('osmActions')?.classList.toggle('is-hidden', !on);
+  document.getElementById('osmActions').hidden = !on;
 }
 
 window.retryOsmSearch = function retryOsmSearch() {
   if (!lastOsmSearch) return;
-  if (lastOsmSearch.mode === 'place') window.searchOsmByPlace(true, lastOsmSearch.place);
-  else window.searchOsmShops(true);
+  if (lastOsmSearch.mode === 'place') window.searchOsmByPlace(lastOsmSearch.place);
+  else window.searchOsmShops();
 };
 
 window.setArea = function setArea(btn) {
   areaFilter = btn.dataset.area;
-  document.querySelectorAll('#areaChips .chip').forEach(c => c.classList.remove('on'));
-  btn.classList.add('on');
-  window.renderShops();
+  choose(btn);
+  renderShops();
 };
+
+function matchesFilter(s) {
+  const q = document.getElementById('shopQ').value.trim().toLowerCase();
+  const inArea = areaFilter === 'all' || s.area === areaFilter || (areaFilter === 'online' && s.online);
+  return inArea && (!q || [s.nameZh, s.nameEn, s.areaZh, s.areaEn].join(' ').toLowerCase().includes(q));
+}
+
+const pillLink = (href, text) => `<a class="soft" href="${escapeHtml(href)}"${href.startsWith('tel:') ? '' : ' target="_blank" rel="noopener noreferrer"'}>${escapeHtml(text)}</a>`;
+const telLink = (tel) => 'tel:' + String(tel).replace(/[^+\d]/g, '');
 
 window.renderShops = function renderShops() {
-  if (shopMode !== 'curated') return;
   const shops = window.SHOPS || [];
-  const q = (document.getElementById('shopQ')?.value || '').toLowerCase();
   const list = document.getElementById('shopList');
-  if (!list) return;
+  const shown = shops.filter(matchesFilter);
+  if (openShop === null && shops.length) openShop = shops[0].nameEn;
 
-  const sourceLine = document.getElementById('shopSourceLine');
-  if (sourceLine) {
-    const src = window.__SHOPS_SOURCE || '—';
-    const ts = typeof window.__SHOPS_CACHE_TS === 'number' ? window.__SHOPS_CACHE_TS : null;
-    const ageMin = ts ? Math.max(0, Math.round((Date.now() - ts) / 60000)) : null;
-    const left = lang === 'zh' ? '資料來源' : 'Source';
-    const right =
-      src === 'google' ? (lang === 'zh' ? 'Google Sheet（已同步）' : 'Google Sheet (synced)') :
-      src === 'cache' ? (lang === 'zh' ? `快取${ageMin !== null ? ` · ${ageMin} 分鐘前` : ''}` : `Cache${ageMin !== null ? ` · ${ageMin} min ago` : ''}`) :
-      src === 'local' ? (lang === 'zh' ? '本機備用資料' : 'Local fallback') :
-      (lang === 'zh' ? '—' : '—');
-    sourceLine.textContent = `${left}: ${right}`;
-  }
-
-  const filtered = shops.filter(s => {
-    const aMatch = areaFilter==='all' || s.area===areaFilter || (areaFilter==='online' && s.online);
-    const qMatch = !q || s.nameZh.includes(q) || s.nameEn.toLowerCase().includes(q) || s.areaZh.includes(q) || s.areaEn.toLowerCase().includes(q);
-    return aMatch && qMatch;
-  });
-
-  list.innerHTML = filtered.map(s => {
-    const name = lang==='zh' ? s.nameZh : s.nameEn;
-    const area = lang==='zh' ? s.areaZh : s.areaEn;
-    const hrs = lang==='zh' ? s.hrsZh : s.hrsEn;
-    const desc = lang==='zh' ? s.descZh : s.descEn;
-    const tags = (lang==='zh' ? s.tagsZh : s.tagsEn).map(t => {
-      const cls = t.includes('手染')||t.includes('Hand') ? 'stag-purple'
-        : t.includes('網')||t.includes('Online') ? 'stag-blue'
-        : t.includes('班')||t.includes('Class')||t.includes('Heritage')||t.includes('字號') ? 'stag-orange'
-        : t.includes('平')||t.includes('Afford') ? 'stag-gold' : 'stag-green';
-      return `<span class="stag ${cls}">${t}</span>`;
-    }).join('');
-    const ratingHtml = s.rating
-      ? `★ ${s.rating}`
-      : `<span style="font-size:10px;color:var(--ink3)">${lang==='zh'?'未評分':'Not rated'}</span>`;
-    const statusHtml = `<span class="status-dot ${s.status==='open'?'dot-green':'dot-amber'}"></span>${lang==='zh'?(s.status==='open'?'已確認':'建議致電確認'):(s.status==='open'?'Verified':'Call ahead')}`;
+  list.innerHTML = shown.map(s => {
+    const tags = tr(s.tagsZh, s.tagsEn) || [];
     const links = [];
-    if (s.web) links.push(`<a class="act-btn" href="${s.web}" target="_blank" rel="noopener noreferrer">↗ ${lang==='zh'?'網店':'Website'}</a>`);
-    if (s.ig) links.push(`<a class="act-btn" href="https://instagram.com/${s.ig}" target="_blank" rel="noopener noreferrer">IG</a>`);
-    if (s.tel) links.push(`<a class="act-btn" href="tel:${s.tel}">${lang==='zh'?'致電':'Call'}</a>`);
-    return `<div class="shop-card">
-      <div class="shop-top"><div><div class="shop-name">${name}</div><div class="shop-area">${area}</div></div><div class="shop-rating">${ratingHtml}</div></div>
-      <div class="tag-row">${tags}</div>
-      <div class="shop-desc">${desc}</div>
-      <div class="shop-addr">${s.addr}</div>
-      <div class="shop-hrs">${hrs} · ${statusHtml}</div>
-      ${links.length ? `<div class="shop-actions">${links.join('')}</div>` : ''}
+    const web = safeUrl(s.web);
+    if (web) links.push(pillLink(web, tr('網店', 'Website')));
+    if (s.ig) links.push(pillLink('https://instagram.com/' + encodeURIComponent(s.ig), 'IG'));
+    if (s.tel) links.push(pillLink(telLink(s.tel), tr('致電', 'Call')));
+    const open = s.nameEn === openShop;
+    return `<div class="fold" data-shop="${escapeHtml(s.nameEn)}">
+      <button type="button" class="fold-head" aria-expanded="${open}" onclick="toggleShop(this)">
+        <span class="fold-main"><span class="fold-name">${escapeHtml(tr(s.nameZh, s.nameEn))}</span><span class="fold-sub">${escapeHtml([tr(s.areaZh, s.areaEn), tr(s.hrsZh, s.hrsEn)].filter(Boolean).join(' · '))}</span></span>
+        ${Number(s.rating) ? `<span class="fold-side">★ ${Number(s.rating).toFixed(1)}</span>` : `<span class="fold-side is-none">${tr('未評分', 'Not rated')}</span>`}
+      </button>
+      <div class="fold-body"${open ? '' : ' hidden'}>
+        <p>${escapeHtml(tr(s.descZh, s.descEn))}</p>
+        <p class="small">${escapeHtml(s.addr)}${tags.length ? `<br>${escapeHtml(tags.join(' · '))}` : ''}</p>
+        ${s.status === 'open' ? '' : `<p class="small is-err">${tr('去之前建議致電確認', 'Call ahead before you visit')}</p>`}
+        ${links.length ? `<div class="pills">${links.join('')}</div>` : ''}
+      </div>
     </div>`;
-  }).join('') || `<div style="text-align:center;padding:32px;color:var(--ink3);font-size:14px;">${
-    shops.length ? (lang==='zh'?'找不到舖頭':'No shops found')
-      : window.__SHOPS_LOADING ? (lang==='zh'?'載入緊舖頭…':'Loading shops…')
-      : (lang==='zh'?'載入唔到舖頭，檢查吓網絡再試':'Couldn’t load the shops. Check your connection and try again.')
-  }</div>`;
+  }).join('') || `<p class="empty">${
+    shops.length ? tr('找不到舖頭', 'No shops found')
+      : window.__SHOPS_LOADING ? tr('載入緊舖頭…', 'Loading shops…')
+      : tr('載入唔到舖頭，檢查吓網絡再試', 'Couldn’t load the shops. Check your connection and try again.')
+  }</p>`;
+
+  const src = window.__SHOPS_SOURCE, ts = window.__SHOPS_CACHE_TS;
+  const age = ts ? Math.max(0, Math.round((Date.now() - ts) / 60000)) : 0;
+  document.getElementById('shopSourceLine').textContent =
+    src === 'google' ? tr('名單啱啱由 Google Sheet 同步。', 'List just synced from Google Sheet.') :
+    src === 'cache' ? tr(`名單喺 ${age} 分鐘前由 Google Sheet 同步。`, `List synced from Google Sheet ${age} min ago.`) :
+    src === 'local' ? tr('暫時用緊備用名單。', 'Showing the backup list for now.') : '';
+
+  drawScene('shops');
+  document.getElementById('street').innerHTML = shops.slice(0, STREET_MAX).map((s, i) =>
+    `<button type="button" onclick="visitShop(${i})" aria-label="${escapeHtml(tr(`${s.nameZh}，${s.areaZh}`, `${s.nameEn}, ${s.areaEn}`))}"></button>`).join('');
 };
 
+window.toggleShop = function toggleShop(btn) {
+  const item = btn.closest('.fold');
+  openShop = btn.getAttribute('aria-expanded') === 'true' ? '' : item.dataset.shop;
+  document.querySelectorAll('#shopList .fold').forEach(el => {
+    const on = el.dataset.shop === openShop;
+    el.querySelector('.fold-head').setAttribute('aria-expanded', on);
+    el.querySelector('.fold-body').hidden = !on;
+  });
+};
+
+// Tapping a building opens that shop in the list.
+window.visitShop = function visitShop(i) {
+  const shop = window.SHOPS[i];
+  areaFilter = 'all';
+  document.getElementById('shopQ').value = '';
+  choose(document.querySelector('#areaChips [data-area="all"]'));
+  openShop = shop.nameEn;
+  setShopMode('curated', document.querySelector('#shopTabs button'));
+  const item = [...document.querySelectorAll('#shopList .fold')].find(el => el.dataset.shop === openShop);
+  const panel = document.getElementById('p-shops');
+  panel.scrollTo({ top: panel.scrollTop + item.getBoundingClientRect().top - panel.getBoundingClientRect().top - 12, behavior: calm() ? 'auto' : 'smooth' });
+  item.querySelector('.fold-head').focus({ preventScroll: true });
+};
+
+// ── The street ────────────────────────────────────────────
+// One building per shop; the coloured floor is about where the shop is (heights are squeezed to fit).
+const STREET_MAX = 12;
+function shopFloor(addr) {
+  const m = /(\d+)\s*\/\s*F\b/i.exec(addr || '');
+  const n = m ? parseInt(m[1], 10) : 0; // "G/F", or no floor given: street level
+  return n <= 6 ? n : Math.min(13, Math.round(6 + (n - 6) * 6 / 16));
+}
+SCENES.shops = (W, H, t, look) => {
+  const shops = (window.SHOPS || []).slice(0, STREET_MAX), ground = H - 18, night = look === 'night', FH = 10;
+  const plot = W / Math.max(shops.length, 1), edge = night ? '#7A5644' : ART.INK, pane = night ? '#7A5644' : '#C9A77E';
+  const street = shops.map((s, i) => {
+    const at = shopFloor(s.addr), floors = at + [3, 3, 4, 3, 2, 3, 3, 3][i % 8];
+    const w = Math.min([36, 32, 34, 32, 30, 38, 34, 40][i % 8], plot - 8), cx = (i + .5) * plot, x = cx - w / 2;
+    const base = ART.hillY(cx, W, ground) - 2, h = floors * FH + 8, y = base - h;
+    const wall = night ? ['#4A2E24', '#5A3A2B'][i % 2] : [ART.PAPER, '#F7D797', '#F3CDBE'][i % 3];
+    const box = `fill="${wall}" stroke="${edge}" stroke-width=".9"`, n = ART.f, cols = w > 33 ? 3 : 2;
+    let windows = '';
+    for (let k = 0; k < floors; k++) if (k !== at) for (let j = 0; j < cols; j++) windows += `M${n(x + w / cols * (j + .5) - 2.2)} ${n(base - (k + 1) * FH + 2.5)}h4.4v4.6h-4.4z`;
+    const sy = base - (at + 1) * FH - 1.5, scallops = Math.round((w + 3) / 6), sw = (w + 3) / scallops;
+    return `<g opacity="${shopMode === 'osm' || matchesFilter(s) ? 1 : .28}"><rect x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h + 8)}" rx="2" ${box}/>`
+      + (floors > 8 ? `<path d="M${n(cx - 6)} ${n(y)}V${n(y - 6)}H${n(cx + 6)}V${n(y)}" ${box}/>` : '')
+      + `<path d="${windows}" fill="${pane}" fill-opacity="${night ? .55 : .7}"/><rect x="${n(x + 2.5)}" y="${n(sy + 3)}" width="${n(w - 5)}" height="${FH - 1.5}" fill="${night ? ART.GOLD : ART.RED}"/>`
+      + `<path d="M${n(x - 1.5)} ${n(sy + 1)}h${n(w + 3)}v3${`a${(sw / 2).toFixed(2)} 2.4 0 0 1 ${(-sw).toFixed(2)} 0`.repeat(scallops)}z" fill="${night ? ART.RED : ART.GOLD}" stroke="${edge}" stroke-width=".8"/></g>`;
+  }).join('');
+  return ART.svg(W, H, ART.sky(t, look, W, H, ground, 9, [[30, 70, 4], [122, 44, 3], [70, 30, 3], [262, 40, 4], [330, 66, 3], [372, 30, 3], [160, 84, 3]])
+    + street + `<path d="${ART.hill(W, ground, H)}" fill="${ART.PAPER}"/>`);
+};
+
+// ── Nearby search ─────────────────────────────────────────
 function setOsmStatus(msg) {
   const el = document.getElementById('osmStatus');
   if (!el) return;
@@ -182,39 +218,27 @@ function normalizeOsmElement(el) {
   };
 }
 
-window.renderOsmShops = function renderOsmShops() {
-  const list = document.getElementById('osmShopList');
-  if (!list) return;
-  const osmLine = document.getElementById('osmSourceLine');
-  if (osmLine) osmLine.textContent = lang === 'zh' ? '資料來源: OpenStreetMap（即時搜尋）' : 'Source: OpenStreetMap (live search)';
-  if (!lastOsmResults.length) {
-    list.innerHTML = '';
-    return;
-  }
-  list.innerHTML = lastOsmResults.map(s => {
-    const dist = typeof s.distanceM === 'number'
-      ? (s.distanceM >= 1000 ? `${(s.distanceM/1000).toFixed(1)} km` : `${Math.round(s.distanceM)} m`)
-      : null;
-    const mapLink = `https://www.openstreetmap.org/?mlat=${encodeURIComponent(s.lat)}&mlon=${encodeURIComponent(s.lon)}#map=18/${encodeURIComponent(s.lat)}/${encodeURIComponent(s.lon)}`;
-    const gmapLink = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${s.lat},${s.lon}`)}`;
-    const actions = [];
-    actions.push(`<a class="act-btn" href="${mapLink}" target="_blank" rel="noopener noreferrer">↗ OSM</a>`);
-    actions.push(`<a class="act-btn" href="${gmapLink}" target="_blank" rel="noopener noreferrer">↗ ${lang==='zh'?'地圖':'Maps'}</a>`);
-    if (s.website) actions.push(`<a class="act-btn" href="${escapeHtml(s.website)}" target="_blank" rel="noopener noreferrer">↗ ${lang==='zh'?'網站':'Website'}</a>`);
-    if (s.phone) actions.push(`<a class="act-btn" href="tel:${escapeHtml(s.phone)}">${lang==='zh'?'致電':'Call'}</a>`);
+const OSM_KINDS = {
+  'shop=wool': ['毛冷舖', 'Yarn shop'], 'shop=craft': ['手工藝店', 'Craft shop'], 'shop=haberdashery': ['縫紉用品', 'Haberdashery'],
+  'shop=fabric': ['布行', 'Fabric shop'], 'shop=doityourself': ['DIY 用品', 'DIY shop'], 'craft=knitting': ['針織', 'Knitting'], 'craft=sewing': ['縫紉', 'Sewing'],
+};
 
-    return `<div class="shop-card">
-      <div class="shop-top">
-        <div>
-          <div class="shop-name">${escapeHtml(s.name)}</div>
-          <div class="shop-area">${escapeHtml(s.kind || (lang==='zh'?'附近':'Nearby'))}${dist ? ` · ${escapeHtml(dist)}` : ''}</div>
-        </div>
-        <div class="shop-rating"><span style="font-size:10px;color:var(--ink3)">OSM</span></div>
-      </div>
-      <div class="shop-desc">${lang==='zh'?'來自 OpenStreetMap 的即時搜尋結果':'Live result from OpenStreetMap'}</div>
-      ${s.addr ? `<div class="shop-addr">${escapeHtml(s.addr)}</div>` : ''}
-      <div class="shop-hrs"><span class="status-dot dot-amber"></span>${lang==='zh'?'建議出發前確認營業時間':'Call ahead for hours'}</div>
-      <div class="shop-actions">${actions.join('')}</div>
+window.renderOsmShops = function renderOsmShops() {
+  renderOsmMode();
+  document.getElementById('osmShopList').innerHTML = lastOsmResults.map(s => {
+    const dist = s.distanceM >= 1000 ? `${(s.distanceM / 1000).toFixed(1)} km` : `${Math.round(s.distanceM)} m`;
+    const kind = OSM_KINDS[s.kind] ? tr(...OSM_KINDS[s.kind]) : tr('附近', 'Nearby');
+    const at = `${encodeURIComponent(s.lat)}`, on = `${encodeURIComponent(s.lon)}`;
+    const links = [
+      pillLink(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${s.lat},${s.lon}`)}`, tr('地圖', 'Maps')),
+      pillLink(`https://www.openstreetmap.org/?mlat=${at}&mlon=${on}#map=18/${at}/${on}`, 'OSM'),
+    ];
+    if (s.website) links.push(pillLink(s.website, tr('網站', 'Website')));
+    if (s.phone) links.push(pillLink(telLink(s.phone), tr('致電', 'Call')));
+    return `<div class="fold found">
+      <span class="fold-name">${escapeHtml(s.name)}</span><span class="fold-sub">${escapeHtml(kind)} · ${dist}</span>
+      ${s.addr ? `<p class="small">${escapeHtml(s.addr)}</p>` : ''}
+      <div class="pills">${links.join('')}</div>
     </div>`;
   }).join('');
 };
@@ -345,11 +369,7 @@ async function runOverpass(origin, radius, keyword) {
   }
 }
 
-window.searchOsmByPlace = async function searchOsmByPlace(shouldRun, placeOverride) {
-  if (!shouldRun) {
-    document.getElementById('osmPlace')?.focus();
-    return;
-  }
+window.searchOsmByPlace = async function searchOsmByPlace(placeOverride) {
   setOsmRetryVisible(false);
   const place = (placeOverride ?? document.getElementById('osmPlace')?.value ?? '').trim();
   if (!place) {
@@ -369,4 +389,3 @@ window.searchOsmByPlace = async function searchOsmByPlace(shouldRun, placeOverri
     setOsmRetryVisible(true);
   }
 };
-

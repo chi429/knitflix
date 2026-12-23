@@ -27,11 +27,14 @@ Site: `knitflix.gracelee.me` (Vercel, deploys from `main`).
 - `play/index.html`: the knitting game at `/play/` (feel test: not linked from the app, `noindex`)
 - `knitflix.html`: redirect for the legacy URL
 - `public/`: served as-is at the domain root (no bundling — the scripts are classic, not modules)
-  - `assets/css/tokens.css`: colours, type, spacing (shared by app and landing)
+  - `assets/css/tokens.css`: colours and type, with the day and night looks (the knitting game has its own `play/tokens.css`)
   - `assets/css/app.css`: app styles (components)
-  - `assets/js/app.js`: core app logic (navigation + hash routing, lang toggle, counter, calc, toast)
+  - `assets/js/look.js`: day/night look (日織夜織). Day is 6:00 to 18:00; the header button overrides it until the next change
+  - `assets/js/art.js`: the drawings (logo, sky, hills, yarn, sheep). Each tool registers its picture in `SCENES`
+  - `assets/js/app.js`: app shell (navigation + hash routing, language, look, loading the shop list)
   - `assets/js/data/fibers.js`, `reference.js`, `shops.js`: datasets
-  - `assets/js/features/shops.js`, `wiki.js`, `reference.js`: rendering per tool
+  - `assets/js/features/counter.js`: row counter and home. Each row is saved with whether it was knitted by day or night
+  - `assets/js/features/calc.js`, `shops.js`, `wiki.js`, `reference.js`: one file per tool
   - `assets/js/features/pattern.js`: AI pattern explainer (Ref → 解讀)
   - `assets/data/shops.json`: local fallback shop dataset
   - `site.webmanifest`: PWA manifest (`start_url` is `/app/`)

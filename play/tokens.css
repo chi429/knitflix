@@ -1,0 +1,15 @@
+/* The knitting game's own colours. The app moved to the 日織夜織 look (public/assets/css/tokens.css). */
+:root {
+  --surface: #ffffff;
+  --ink: #332244;
+  --ink2: rgba(51,34,68,0.85);
+  --ink3: rgba(51,34,68,0.65);
+  --grid-line: rgba(204,153,255,0.22);
+  --iris: linear-gradient(125deg, #ffb7ff 0%, #cc99ff 35%, #99ccff 65%, #b2e0ff 100%);
+  --font-ui: 'Noto Sans HK', sans-serif;
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 24px;
+}

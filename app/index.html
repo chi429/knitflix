@@ -6,15 +6,15 @@
 <title>Knitflix · 織冷工具箱</title>
 <meta name="description" content="Knitting &amp; crochet toolkit for Hong Kong: yarn calculator, row counter, HK yarn shops, fibre wiki, symbols and sizes. 織冷工具箱。">
 <link rel="canonical" href="https://knitflix.gracelee.me/app/">
-<meta name="theme-color" content="#7c66ff">
+<meta name="theme-color" content="#FAF5EA">
+<script src="/assets/js/look.js"></script>
 <link rel="manifest" href="/site.webmanifest">
 <link rel="icon" href="/assets/icons/icon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="/assets/icons/icon.svg">
+<link rel="apple-touch-icon" href="/assets/icons/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+HK:wght@400;500;700;900&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Chiron+GoRound+TC:wght@400;500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/assets/css/tokens.css">
-<link rel="stylesheet" href="/assets/css/pixelarticons.css">
 <link rel="stylesheet" href="/assets/css/app.css">
 <script>
   window.SHOPS_ENDPOINT = 'https://script.google.com/macros/s/AKfycbxz6j4JxRGMz57GVPwERy3j082NB4p1k_-AYxZYdGGDzUWbjfhLbPIqcGO9P00LCl0W/exec';
@@ -22,375 +22,214 @@
 </head>
 <body>
 
-<!-- HEADER -->
 <header class="app-header">
-  <div class="knitflix-logo">
-    <span class="logo-k">K<span class="logo-needle-pixel"></span></span>
-    <span class="logo-nit">nit</span>
-    <span class="logo-flix">flix</span>
+  <svg id="logo" class="logo" width="118" height="44" viewBox="0 0 118 44" role="img" aria-label="Knitflix"></svg>
+  <div id="logoTail" class="logo-tail" aria-hidden="true"></div>
+  <div class="header-btns">
+    <button type="button" class="icon-btn" id="lookBtn" onclick="toggleLook()"></button>
+    <button type="button" class="icon-btn" id="langBtn" onclick="toggleLang()">EN</button>
   </div>
-  <button class="lang-btn" onclick="toggleLang()" id="langBtn">EN</button>
 </header>
 
-<!-- TOAST -->
 <div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true">
   <span id="toastMsg"></span>
-  <button class="toast-undo" id="toastUndo" onclick="undoReset()" data-zh="復原" data-en="Undo">復原</button>
+  <button type="button" class="toast-undo" onclick="undoReset()" data-zh="復原" data-en="Undo">復原</button>
 </div>
 
-<!-- SWIPE CONTAINER -->
 <div class="swipe-container" id="swipeContainer">
   <div class="panels-track" id="panelsTrack">
 
     <!-- 0: HOME -->
-    <div class="panel" id="p-home">
-      <div class="home-hero">
-        <div class="hero-tag" data-zh="歡迎回來" data-en="Welcome back">歡迎回來</div>
-        <div class="hero-name"><em>Knit</em>flix</div>
-        <div class="hero-sub" data-zh="你嘅織冷工具箱" data-en="Your knitting & crochet toolkit">你嘅織冷工具箱</div>
-        <div class="row-resume" onclick="goTo(2)" role="button" tabindex="0" aria-label="Continue to Row Counter">
-          <div>
-            <div class="resume-lbl" data-zh="上次行數" data-en="Last row">上次行數</div>
-            <div class="resume-val" id="heroRowVal">0 <span style="font-size:16px;font-weight:300" data-zh="行" data-en="rows">行</span></div>
-            <div class="resume-sub" data-zh="點擊繼續 →" data-en="Tap to continue →">點擊繼續 →</div>
-          </div>
-          <div>
-            <div class="resume-prog-track"><div class="resume-prog-fill" id="heroProgFill" style="width:0%"></div></div>
-            <div class="resume-prog-pct" id="heroProgPct">0%</div>
-          </div>
-        </div>
+    <main class="panel" id="p-home">
+      <div class="scene scene-home" id="scene-home" role="img" data-label-zh="你織咗嘅線，繞成太陽同月亮" data-label-en="Your yarn, wound into the sun and the moon" aria-label="你織咗嘅線，繞成太陽同月亮"></div>
+      <div class="resume">
+        <span class="resume-now"><span class="field-lbl" data-zh="上次行數" data-en="Last row">上次行數</span><span class="resume-num"><span id="homeRows">0</span><small id="homeTarget"></small></span></span>
+        <button type="button" class="go go-small" id="homeGo" onclick="goTo(2)"></button>
       </div>
+      <div class="tools">
+        <button type="button" class="tool" onclick="goTo(1)">
+          <svg class="tool-pic" viewBox="0 0 48 48" aria-hidden="true"><path d="M12 7H36M12 41H36M16 7V41M32 7V41"/><path class="yarn" d="M4 13C9 11 12 12 16 13L32 17M16 20L32 24M16 27L32 31M16 34L32 37C38 38 40 34 44 35"/></svg>
+          <span class="fold-main"><span class="fold-name" data-zh="用線計算" data-en="Yarn calculator">用線計算</span><span class="fold-sub" data-zh="預測用量 / 計剩餘" data-en="How much you need, how much is left">預測用量 / 計剩餘</span></span>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5L16 12L9 19"/></svg>
+        </button>
+        <button type="button" class="tool" onclick="goTo(2)">
+          <svg class="tool-pic" viewBox="0 0 48 48" aria-hidden="true"><path d="M9 38C9 30 6 24 9 18C11 14 17 14 19 18C22 24 19 30 19 38M29 38C29 30 26 24 29 18C31 14 37 14 39 18C42 24 39 30 39 38"/><path class="yarn" d="M3 23H7M12 23H17M22 23H27M32 23H37M42 23H45"/></svg>
+          <span class="fold-main"><span class="fold-name" data-zh="行數記錄" data-en="Row counter">行數記錄</span><span class="fold-sub" data-zh="繼續上次進度" data-en="Pick up where you left off">繼續上次進度</span></span>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5L16 12L9 19"/></svg>
+        </button>
+        <button type="button" class="tool" onclick="goTo(3)">
+          <svg class="tool-pic" viewBox="0 0 48 48" aria-hidden="true"><path d="M10 22V41H38V22M20 41V29H28V41"/><path class="yarn" d="M9 8H39L43 19C43 24 35 24 34 19C33 24 25 24 24 19C23 24 15 24 14 19C13 24 5 24 5 19Z"/></svg>
+          <span class="fold-main"><span class="fold-name" data-zh="香港線材舖" data-en="HK yarn shops">香港線材舖</span><span class="fold-sub" data-zh="8 間實體 + 網上舖頭" data-en="8 physical &amp; online shops">8 間實體 + 網上舖頭</span></span>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5L16 12L9 19"/></svg>
+        </button>
+        <button type="button" class="tool" onclick="goTo(4)">
+          <svg class="tool-pic" viewBox="0 0 48 48" aria-hidden="true"><path d="M5 22C5 13 12 12 24 12S43 13 43 22 36 32 24 32 5 31 5 22ZM18 12V32M30 12V32"/><path class="yarn" d="M8.5 16L13 29M13 13.5L17 25M31 19L35 30.5M35 14.5L39.5 28M30 32C32 40 38 34 44 39"/></svg>
+          <span class="fold-main"><span class="fold-name" data-zh="線材 Wiki" data-en="Yarn wiki">線材 Wiki</span><span class="fold-sub" data-zh="8 種纖維特性、保養、用途" data-en="8 fibers: properties, care, uses">8 種纖維特性、保養、用途</span></span>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5L16 12L9 19"/></svg>
+        </button>
+        <button type="button" class="tool" onclick="goTo(4.5)">
+          <svg class="tool-pic" viewBox="0 0 48 48" aria-hidden="true"><path d="M7 7H41V41H7ZM24 7V41M7 24H41"/><path class="yarn" d="M15.5 11V20M28 15.5H37M32.5 28.5A4 4 0 1 0 32.5 36.5A4 4 0 0 0 32.5 28.5ZM12 37L19 28"/></svg>
+          <span class="fold-main"><span class="fold-name" data-zh="符號 &amp; 針號" data-en="Symbols &amp; sizes">符號 &amp; 針號</span><span class="fold-sub" data-zh="鈎針 / 針織 / UK↔US / 針號換算" data-en="Crochet / knitting / UK↔US / sizes">鈎針 / 針織 / UK↔US / 針號換算</span></span>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5L16 12L9 19"/></svg>
+        </button>
+      </div>
+    </main>
 
-      <div class="dash-section" data-zh="常用工具" data-en="Quick Tools">常用工具</div>
-      <div class="quick-grid">
-        <div class="quick-card" onclick="goTo(1)" role="button" tabindex="0" aria-label="Open Yarn Calculator">
-          <div class="qc-icon"><i class="pix-device-calculator" style="font-size:28px;color:var(--rust)"></i></div>
-          <div class="qc-name" data-zh="用線計算" data-en="Yarn Calc">用線計算</div>
-          <div class="qc-desc" data-zh="預測用量 / 計剩餘" data-en="Predict & remaining">預測用量 / 計剩餘</div>
-        </div>
-        <div class="quick-card" onclick="goTo(2)" role="button" tabindex="0" aria-label="Open Row Counter">
-          <div class="qc-icon"><i class="pix-list" style="font-size:28px;color:var(--sage)"></i></div>
-          <div class="qc-name" data-zh="行數記錄" data-en="Row Counter">行數記錄</div>
-          <div class="qc-desc" data-zh="繼續上次進度" data-en="Continue last session">繼續上次進度</div>
-        </div>
+    <!-- 1: CALCULATOR -->
+    <main class="panel" id="p-calc">
+      <div class="scene scene-calc" id="scene-calc" role="img" data-label-zh="你需要嘅線球" data-label-en="The balls of yarn you need" aria-label="你需要嘅線球"></div>
+      <div class="head"><h1 data-zh="用線計算" data-en="Yarn calculator">用線計算</h1><button type="button" class="text-btn" aria-expanded="false" aria-controls="swatchTip" onclick="toggleSwatchTip(this)" data-zh="樣本點量？" data-en="What’s a swatch?">樣本點量？</button></div>
+      <p class="tip" id="swatchTip" hidden data-zh="織一塊 10×10cm 嘅測試方塊，數出裡面有幾多針（橫）同幾多行（直），再秤重量。" data-en="Knit or crochet a 10×10cm test square. Count the stitches across and the rows down, then weigh it.">織一塊 10×10cm 嘅測試方塊，數出裡面有幾多針（橫）同幾多行（直），再秤重量。</p>
+      <div class="tabs" id="calcTabs" role="group" data-label-zh="計算模式" data-label-en="Calculator mode" aria-label="計算模式">
+        <button type="button" aria-pressed="true" onclick="setCalcMode('predict',this)"><span data-zh="預測用量" data-en="How much I need">預測用量</span></button>
+        <button type="button" aria-pressed="false" onclick="setCalcMode('remain',this)"><span data-zh="計算剩餘" data-en="How much is left">計算剩餘</span></button>
       </div>
+      <div class="answer" aria-live="polite">
+        <span class="answer-main"><span class="field-lbl" id="calcLbl"></span><span class="answer-num"><span id="calcBig">—</span><small id="calcUnit">g</small></span></span>
+        <span class="answer-side"><b id="calcN1"></b><span id="calcN2"></span></span>
+        <p class="answer-note" id="calcNote"></p>
+      </div>
+      <div class="form" id="calcPredict">
+        <h2 data-zh="密度樣本 10×10cm" data-en="Swatch, 10×10cm">密度樣本 10×10cm</h2>
+        <div class="fields"><label class="field"><span class="field-lbl" data-zh="針數" data-en="Stitches">針數</span><span class="field-box"><input type="number" id="sSt" inputmode="decimal" min="0" placeholder="20" oninput="renderCalc()"><span class="unit unit-word" data-zh="針" data-en="sts">針</span></span></label><label class="field"><span class="field-lbl" data-zh="行數" data-en="Rows">行數</span><span class="field-box"><input type="number" id="sRw" inputmode="decimal" min="0" placeholder="24" oninput="renderCalc()"><span class="unit unit-word" data-zh="行" data-en="rows">行</span></span></label><label class="field"><span class="field-lbl" data-zh="用線" data-en="Yarn">用線</span><span class="field-box"><input type="number" id="sGm" inputmode="decimal" min="0" placeholder="5" step="0.1" oninput="renderCalc()"><span class="unit" data-zh="g" data-en="g">g</span></span></label></div>
+        <h2 data-zh="成品" data-en="Finished piece">成品</h2>
+        <div class="fields"><label class="field"><span class="field-lbl" data-zh="闊" data-en="Width">闊</span><span class="field-box"><input type="number" id="pW" inputmode="decimal" min="0" placeholder="50" oninput="renderCalc()"><span class="unit" data-zh="cm" data-en="cm">cm</span></span></label><label class="field"><span class="field-lbl" data-zh="長" data-en="Length">長</span><span class="field-box"><input type="number" id="pH" inputmode="decimal" min="0" placeholder="60" oninput="renderCalc()"><span class="unit" data-zh="cm" data-en="cm">cm</span></span></label><label class="field"><span class="field-lbl" data-zh="每球（選填）" data-en="Per ball (opt.)">每球（選填）</span><span class="field-box"><input type="number" id="bG" inputmode="decimal" min="0" placeholder="100" oninput="renderCalc()"><span class="unit" data-zh="g" data-en="g">g</span></span></label></div>
+      </div>
+      <div class="form" id="calcRemain" hidden>
+        <h2 data-zh="已完成部分" data-en="So far">已完成部分</h2>
+        <div class="fields"><label class="field"><span class="field-lbl" data-zh="已織" data-en="Rows done">已織</span><span class="field-box"><input type="number" id="dR" inputmode="decimal" min="0" placeholder="30" aria-describedby="calcNote" oninput="renderCalc()"><span class="unit unit-word" data-zh="行" data-en="rows">行</span></span></label><label class="field"><span class="field-lbl" data-zh="總行數" data-en="Total rows">總行數</span><span class="field-box"><input type="number" id="tR" inputmode="decimal" min="0" placeholder="100" oninput="renderCalc()"><span class="unit unit-word" data-zh="行" data-en="rows">行</span></span></label><label class="field"><span class="field-lbl" data-zh="已用線" data-en="Yarn used">已用線</span><span class="field-box"><input type="number" id="uG" inputmode="decimal" min="0" placeholder="80" step="0.1" oninput="renderCalc()"><span class="unit" data-zh="g" data-en="g">g</span></span></label></div>
+      </div>
+    </main>
 
-      <div class="dash-section" data-zh="參考資料" data-en="References">參考資料</div>
-      <div class="quick-card-wide" onclick="goTo(3)" role="button" tabindex="0" aria-label="Open HK Yarn Shops">
-        <div class="qw-icon"><i class="pix-map-pin" style="font-size:26px;color:var(--rust)"></i></div>
-        <div>
-          <div class="qw-name" data-zh="香港線材舖" data-en="HK Yarn Shops">香港線材舖</div>
-          <div class="qw-desc" data-zh="8 間實體 + 網上舖頭" data-en="8 physical & online shops">8 間實體 + 網上舖頭</div>
-        </div>
+    <!-- 2: ROW COUNTER -->
+    <main class="panel panel-count" id="p-count">
+      <div class="scene-wrap">
+        <div class="scene" id="scene-count" role="img" data-label-zh="你織咗嘅行數，日織同夜織唔同色" data-label-en="Your rows so far, coloured by day and night" aria-label="你織咗嘅行數，日織同夜織唔同色"></div>
+        <button type="button" class="disc-tap" id="discTap" tabindex="-1" aria-hidden="true" onclick="changeRow(1,this)"></button>
       </div>
-      <div class="quick-card-wide" onclick="goTo(4)" role="button" tabindex="0" aria-label="Open Yarn Wiki">
-        <div class="qw-icon"><i class="pix-box" style="font-size:26px;color:var(--gold)"></i></div>
-        <div>
-          <div class="qw-name" data-zh="線材 Wiki" data-en="Yarn Wiki">線材 Wiki</div>
-          <div class="qw-desc" data-zh="8 種纖維特性、保養、用途" data-en="8 fibers — properties, care & uses">8 種纖維特性、保養、用途</div>
-        </div>
+      <div class="head"><h1 data-zh="行數記錄" data-en="Row counter">行數記錄</h1><button type="button" class="text-btn" onclick="resetRow()" data-zh="重設" data-en="Reset">重設</button></div>
+      <div class="count">
+        <span class="count-num" id="rowNum" aria-live="polite">0</span>
+        <label class="count-goal"><span aria-hidden="true">/</span><input type="number" id="tgtRow" inputmode="numeric" min="1" placeholder="100" data-label-zh="目標行數" data-label-en="Target rows" aria-label="目標行數" oninput="setTarget()"><span data-zh="行" data-en="rows">行</span></label>
+        <span class="count-side"><span class="count-dir" id="rowSide"><svg width="24" height="12" viewBox="0 0 24 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 6H22M18 2L22 6L18 10"/></svg><span id="rowSideTxt"></span></span><span class="count-left" id="rowLeft"></span></span>
       </div>
-      <div class="quick-card-wide" onclick="goTo(4.5)" role="button" tabindex="0" aria-label="Open Symbols and Sizes reference">
-        <div class="qw-icon"><i class="pix-book-open" style="font-size:26px;color:var(--sage)"></i></div>
-        <div>
-          <div class="qw-name" data-zh="符號 & 針號" data-en="Symbols & Sizes">符號 &amp; 針號</div>
-          <div class="qw-desc" data-zh="鈎針 / 針織 / UK↔US / 針號換算" data-en="Crochet / Knitting / UK↔US / Sizes">鈎針 / 針織 / UK↔US / Sizes</div>
-        </div>
+      <div class="legend"><span><svg width="28" height="10" viewBox="0 0 28 10" aria-hidden="true"><path class="is-day" d="M2 3q2 -2.6 4 0t4 0t4 0t4 0t4 0t4 0M2 7.5q2 -2.6 4 0t4 0t4 0t4 0t4 0t4 0"/></svg><span id="dayRows"></span></span><span><svg width="28" height="10" viewBox="0 0 28 10" aria-hidden="true"><path class="is-night" d="M2 3q2 -2.6 4 0t4 0t4 0t4 0t4 0t4 0M2 7.5q2 -2.6 4 0t4 0t4 0t4 0t4 0t4 0"/></svg><span id="nightRows"></span></span><span id="oldRowsKey" hidden><svg width="28" height="10" viewBox="0 0 28 10" aria-hidden="true"><path class="is-old" d="M2 3q2 -2.6 4 0t4 0t4 0t4 0t4 0t4 0M2 7.5q2 -2.6 4 0t4 0t4 0t4 0t4 0t4 0"/></svg><span id="oldRows"></span></span></div>
+      <div class="count-btns">
+        <button type="button" class="minus" onclick="changeRow(-1)" data-label-zh="減一行" data-label-en="Take back a row" aria-label="減一行"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 12H18"/></svg></button>
+        <button type="button" class="go" onclick="changeRow(1,this)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6V18M6 12H18"/></svg><span data-zh="織一行" data-en="Knit a row">織一行</span></button>
       </div>
-    </div>
-
-    <!-- 1: CALC -->
-    <div class="panel" id="p-calc">
-      <div class="page-head">
-        <div class="page-title"><span data-zh="用線" data-en="Yarn ">用線</span><em data-zh="計算" data-en="Calculator">計算</em></div>
-        <div class="page-sub" data-zh="根據密度樣本計算用量" data-en="Calculate from tension swatch">根據密度樣本計算用量</div>
-      </div>
-      <div class="chip-row" id="calcChips">
-        <button class="chip on" onclick="setCalcMode('predict',this)" data-zh="預測用量" data-en="Predict">預測用量</button>
-        <button class="chip" onclick="setCalcMode('remain',this)" data-zh="計算剩餘" data-en="Remaining">計算剩餘</button>
-      </div>
-      <div id="m-predict">
-        <div class="card">
-          <div class="card-label" style="display:flex;align-items:center;gap:0">
-            <span data-zh="密度樣本 Tension Swatch" data-en="Tension Swatch">密度樣本 Tension Swatch</span>
-            <button class="swatch-help" onclick="toggleSwatchTip()" aria-label="What is a tension swatch?">?</button>
-            <span style="flex:1;height:2px;background:var(--grid-line);margin-left:var(--s-2);display:block"></span>
-          </div>
-          <div class="swatch-tip-box" id="swatchTip" data-zh="織一塊 10×10cm 嘅測試方塊，數出裡面有幾多針（橫）同幾多行（直），再秤重量。呢個幫你準確計算成品用線量。" data-en="Knit or crochet a 10×10cm test square. Count stitches across (horizontal) and rows down (vertical), then weigh it in grams. This gives you an accurate yarn estimate for your finished piece.">織一塊 10×10cm 嘅測試方塊，數出裡面有幾多針（橫）同幾多行（直），再秤重量。呢個幫你準確計算成品用線量。</div>
-          <div class="row2">
-            <div>
-              <label data-zh="針數 /10cm" data-en="Stitches/10cm">針數 /10cm</label>
-              <input type="number" id="sSt" placeholder="20" min="1" oninput="clearErr(this)">
-              <div class="field-err" id="err-sSt" data-zh="請填入針數" data-en="Enter stitch count">請填入針數</div>
-            </div>
-            <div>
-              <label data-zh="行數 /10cm" data-en="Rows/10cm">行數 /10cm</label>
-              <input type="number" id="sRw" placeholder="24" min="1" oninput="clearErr(this)">
-              <div class="field-err" id="err-sRw" data-zh="請填入行數" data-en="Enter row count">請填入行數</div>
-            </div>
-          </div>
-          <label data-zh="樣本用線 g (10×10cm)" data-en="Yarn used g (10×10cm)">樣本用線 g (10×10cm)</label>
-          <input type="number" id="sGm" placeholder="5" step="0.1" min="0.1" oninput="clearErr(this)">
-          <div class="field-err" id="err-sGm" data-zh="請填入樣本重量" data-en="Enter yarn weight">請填入樣本重量</div>
-        </div>
-        <div class="card">
-          <div class="card-label" data-zh="成品尺寸" data-en="Finished Size">成品尺寸</div>
-          <div class="row2">
-            <div>
-              <label data-zh="闊 cm" data-en="Width cm">闊 cm</label>
-              <input type="number" id="pW" placeholder="50" min="1" oninput="clearErr(this)">
-              <div class="field-err" id="err-pW" data-zh="請填入闊度" data-en="Enter width">請填入闊度</div>
-            </div>
-            <div>
-              <label data-zh="長 cm" data-en="Length cm">長 cm</label>
-              <input type="number" id="pH" placeholder="60" min="1" oninput="clearErr(this)">
-              <div class="field-err" id="err-pH" data-zh="請填入長度" data-en="Enter length">請填入長度</div>
-            </div>
-          </div>
-          <label data-zh="每球 gram（選填）" data-en="Grams/ball (optional)">每球 gram（選填）</label>
-          <input type="number" id="bG" placeholder="100">
-          <button class="btn" onclick="calcYarn()" data-zh="計算用量 →" data-en="Calculate →">計算用量 →</button>
-        </div>
-        <div class="result-box" id="r-yarn">
-          <div class="result-lbl" data-zh="預計需要" data-en="Estimated">預計需要</div>
-          <div class="result-val" id="r-yarn-g">—</div>
-          <div class="result-note" id="r-yarn-n"></div>
-          <div class="result-note" id="r-yarn-s"></div>
-        </div>
-      </div>
-      <div id="m-remain" style="display:none">
-        <div class="card">
-          <div class="card-label" data-zh="已完成部分" data-en="Completed So Far">已完成部分</div>
-          <div class="row2">
-            <div>
-              <label data-zh="已織行數" data-en="Rows done">已織行數</label>
-              <input type="number" id="dR" placeholder="30" min="1" oninput="clearErr(this)">
-              <div class="field-err" id="err-dR" data-zh="請填入已織行數，要少過總行數" data-en="Enter rows done (fewer than total)">請填入已織行數，要少過總行數</div>
-            </div>
-            <div>
-              <label data-zh="總行數" data-en="Total rows">總行數</label>
-              <input type="number" id="tR" placeholder="100" min="1" oninput="clearErr(this)">
-              <div class="field-err" id="err-tR" data-zh="請填入總行數" data-en="Enter total rows">請填入總行數</div>
-            </div>
-          </div>
-          <label data-zh="已用線 g" data-en="Yarn used g">已用線 g</label>
-          <input type="number" id="uG" placeholder="80" step="0.1" min="0.1" oninput="clearErr(this)">
-          <div class="field-err" id="err-uG" data-zh="請填入已用線量" data-en="Enter yarn used">請填入已用線量</div>
-          <button class="btn" onclick="calcRemain()" data-zh="計算剩餘 →" data-en="Calculate →">計算剩餘 →</button>
-        </div>
-        <div class="result-box" id="r-rem">
-          <div class="result-lbl" data-zh="仍需用線" data-en="Still needed">仍需用線</div>
-          <div class="result-val" id="r-rem-g">—</div>
-          <div class="result-note" id="r-rem-n"></div>
-        </div>
-      </div>
-    </div>
-
-    <!-- 2: COUNTER -->
-    <div class="panel" id="p-count">
-      <div class="page-head">
-        <div class="page-title"><span data-zh="行數" data-en="Row ">行數</span><em data-zh="記錄" data-en="Counter">記錄</em></div>
-        <div class="page-sub" data-zh="追蹤織到第幾行" data-en="Track your current row">追蹤織到第幾行</div>
-      </div>
-      <div class="card">
-        <div class="counter-wrap">
-          <span class="counter-num" id="rowNum">0</span>
-          <div class="counter-lbl" data-zh="行" data-en="rows">行</div>
-        </div>
-        <div class="counter-btns">
-          <button class="c-btn c-minus" onclick="changeRow(-1,this)" aria-label="Decrease row">−</button>
-          <button class="c-btn c-plus" onclick="changeRow(1,this)" aria-label="Increase row">+</button>
-        </div>
-        <div style="text-align:center;margin-top:var(--s-4);">
-          <button class="c-reset" onclick="resetRow()" data-zh="重設" data-en="Reset" aria-label="Reset row counter">重設</button>
-        </div>
-      </div>
-      <div class="card">
-        <div class="card-label" data-zh="目標行數" data-en="Target Rows">目標行數</div>
-        <label data-zh="設定目標" data-en="Set target">設定目標</label>
-        <input type="number" id="tgtRow" placeholder="100" oninput="updateProg()">
-        <div class="progress-track"><div class="progress-fill" id="progFill" style="width:0%"></div></div>
-        <div class="prog-meta">
-          <span id="progRowLabel" style="color:var(--ink3)">—</span>
-          <span id="progTxt" class="prog-pct">0%</span>
-        </div>
-      </div>
-    </div>
+    </main>
 
     <!-- 3: SHOPS -->
-    <div class="panel" id="p-shops">
-      <div class="page-head">
-        <div class="page-title"><span data-zh="香港" data-en="HK ">香港</span><em data-zh="線材舖" data-en="Yarn Shops">線材舖</em></div>
-        <div class="page-sub" data-zh="8 間實體 + 網上舖頭" data-en="8 physical & online shops">8 間實體 + 網上舖頭</div>
+    <main class="panel" id="p-shops">
+      <div class="scene-wrap">
+        <div class="scene scene-shops" id="scene-shops" role="img" data-label-zh="一條街，每間舖一棟樓，着燈嘅大約係舖頭嗰層" data-label-en="A street with one building per shop, lit at about the floor each one is on" aria-label="一條街，每間舖一棟樓，着燈嘅大約係舖頭嗰層"></div>
+        <div class="street" id="street"></div>
       </div>
-      <div class="chip-row" id="shopModeChips" aria-label="Shop source">
-        <button class="chip on" onclick="setShopMode('curated',this)" data-zh="編輯推介" data-en="Editor’s picks">編輯推介</button>
-        <button class="chip" onclick="setShopMode('osm',this)" data-zh="附近搜尋" data-en="Nearby search (OSM)">附近搜尋</button>
+      <div class="head"><h1 data-zh="香港線材舖" data-en="HK yarn shops">香港線材舖</h1><span class="head-side" data-zh="8 間實體 + 網上" data-en="8 shops">8 間實體 + 網上</span></div>
+      <div class="tabs" id="shopTabs" role="group" data-label-zh="舖頭來源" data-label-en="Shop source" aria-label="舖頭來源">
+        <button type="button" aria-pressed="true" onclick="setShopMode('curated',this)"><span data-zh="編輯推介" data-en="Our picks">編輯推介</span></button>
+        <button type="button" aria-pressed="false" onclick="setShopMode('osm',this)"><span data-zh="附近搜尋" data-en="Nearby">附近搜尋</span></button>
       </div>
 
-      <!-- Curated (Sheet) -->
       <div id="shopsCurated">
-        <input class="shop-search" id="shopQ" placeholder="搜尋舖頭或地區… / Search…" oninput="renderShops()">
-        <div class="u-txt-12 u-txt-muted u-mt-5" id="shopSourceLine" style="margin-bottom:var(--s-2)"></div>
-        <button class="chip" id="shopFilterBtn" onclick="toggleShopFilters()" data-zh="篩選地區" data-en="Filter by area" style="margin-bottom:var(--s-3)">篩選地區</button>
-        <div class="chip-row is-hidden" id="areaChips" aria-label="Area filters">
-          <button class="chip on" data-area="all" onclick="setArea(this)" data-zh="全部" data-en="All">全部</button>
-          <button class="chip" data-area="hki" onclick="setArea(this)" data-zh="香港島" data-en="HK Island">香港島</button>
-          <button class="chip" data-area="kln" onclick="setArea(this)" data-zh="九龍" data-en="Kowloon">九龍</button>
-          <button class="chip" data-area="nt" onclick="setArea(this)" data-zh="新界" data-en="N.T.">新界</button>
-          <button class="chip" data-area="online" onclick="setArea(this)" data-zh="網上" data-en="Online">網上</button>
+        <label class="search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 4.5A6.5 6.5 0 1 1 11 17.5A6.5 6.5 0 0 1 11 4.5ZM16 16L20 20"/></svg><input type="search" id="shopQ" data-ph-zh="搜尋舖頭或地區…" data-ph-en="Search shop or area…" placeholder="搜尋舖頭或地區…" data-label-zh="搜尋舖頭或地區" data-label-en="Search shop or area" aria-label="搜尋舖頭或地區" oninput="renderShops()"></label>
+        <div class="chips" id="areaChips" role="group" data-label-zh="地區" data-label-en="Area" aria-label="地區">
+          <button type="button" aria-pressed="true" data-area="all" onclick="setArea(this)"><span data-zh="全部" data-en="All">全部</span></button>
+          <button type="button" aria-pressed="false" data-area="hki" onclick="setArea(this)"><span data-zh="香港島" data-en="Island">香港島</span></button>
+          <button type="button" aria-pressed="false" data-area="kln" onclick="setArea(this)"><span data-zh="九龍" data-en="Kowloon">九龍</span></button>
+          <button type="button" aria-pressed="false" data-area="nt" onclick="setArea(this)"><span data-zh="新界" data-en="N.T.">新界</span></button>
+          <button type="button" aria-pressed="false" data-area="online" onclick="setArea(this)"><span data-zh="網上" data-en="Online">網上</span></button>
         </div>
         <div id="shopList"></div>
-        <div class="tip-banner" data-zh="提示：名單由 Google Sheet 同步。資料截至 2025 年；出發前建議致電或查 IG 確認。" data-en="Tip: This list syncs from Google Sheet. Data as of 2025; call or check IG before visiting.">提示：名單由 Google Sheet 同步。資料截至 2025 年；出發前建議致電或查 IG 確認。</div>
+        <p class="foot"><span data-zh="資料截至 2025 年；出發前建議致電或查 IG 確認。" data-en="Data as of 2025; call or check IG before visiting.">資料截至 2025 年；出發前建議致電或查 IG 確認。</span> <span id="shopSourceLine"></span></p>
       </div>
 
-      <!-- OSM (live) -->
-      <div id="shopsOsm" class="is-hidden">
-          <div class="card">
-          <div class="card-label" data-zh="附近搜尋（OpenStreetMap）" data-en="Nearby search (OpenStreetMap)">附近搜尋（OpenStreetMap）</div>
-          <div class="row2">
-            <div>
-              <label data-zh="半徑（米）" data-en="Radius (meters)">半徑（米）</label>
-              <select id="osmRadius" aria-label="Radius (meters)">
-                <option value="200">200m</option>
-                <option value="500">500m</option>
-                <option value="1000">1000m</option>
-                <option value="1500" selected>1500m</option>
-                <option value="2000">2000m</option>
-                <option value="3000">3000m</option>
-                <option value="5000">5000m</option>
-                <option value="8000">8000m</option>
-                <option value="12000">12000m</option>
-                <option value="20000">20000m</option>
-              </select>
-            </div>
-            <div>
-              <label data-zh="關鍵字（選填）" data-en="Keyword (optional)">關鍵字（選填）</label>
-              <input type="text" id="osmKeyword" placeholder="毛糸 / yarn / 手芸…" class="shop-search">
-            </div>
+      <div id="shopsOsm" hidden>
+        <div class="form">
+          <label class="field" id="osmPlaceWrap" hidden><span class="field-lbl" data-zh="地區 / 城市" data-en="Area / city">地區 / 城市</span><span class="field-box"><input type="text" id="osmPlace" data-ph-zh="例如：旺角 / Tokyo" data-ph-en="e.g. Mong Kok / Tokyo" placeholder="例如：旺角 / Tokyo" onkeydown="if(event.key==='Enter')osmSearch()"></span></label>
+          <div class="fields">
+            <label class="field"><span class="field-lbl" data-zh="半徑" data-en="Within">半徑</span><span class="field-box"><select id="osmRadius"><option value="200" data-zh="200 米" data-en="200 m">200 米</option><option value="500" data-zh="500 米" data-en="500 m">500 米</option><option value="1000" data-zh="1 公里" data-en="1 km">1 公里</option><option value="1500" selected data-zh="1.5 公里" data-en="1.5 km">1.5 公里</option><option value="2000" data-zh="2 公里" data-en="2 km">2 公里</option><option value="3000" data-zh="3 公里" data-en="3 km">3 公里</option><option value="5000" data-zh="5 公里" data-en="5 km">5 公里</option><option value="8000" data-zh="8 公里" data-en="8 km">8 公里</option><option value="12000" data-zh="12 公里" data-en="12 km">12 公里</option><option value="20000" data-zh="20 公里" data-en="20 km">20 公里</option></select><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9L12 15L18 9"/></svg></span></label>
+            <label class="field"><span class="field-lbl" data-zh="關鍵字（選填）" data-en="Keyword (optional)">關鍵字（選填）</span><span class="field-box"><input type="text" id="osmKeyword" placeholder="毛糸 / yarn / 手芸"></span></label>
           </div>
-          <button class="btn" id="osmGeoBtn" onclick="searchOsmShops()" data-zh="用我位置搜尋 →" data-en="Search using my location →">用我位置搜尋 →</button>
-          <button
-            class="chip chip-as-label"
-            id="osmPlaceToggle"
-            onclick="toggleOsmPlaceOptions()"
-            aria-controls="osmPlaceWrap"
-            aria-expanded="false"
-          ><span class="tog-label" data-zh="唔用定位：輸入地區" data-en="No GPS: search by place">唔用定位：輸入地區</span><span class="pix-toggle-ui" aria-hidden="true"></span></button>
-          <div id="osmPlaceWrap" class="is-hidden" style="margin-top:var(--s-2);">
-            <label data-zh="地區 / 城市" data-en="Area / City">地區 / 城市</label>
-            <input type="text" id="osmPlace" class="shop-search" placeholder="例如：旺角 / Mong Kok / Tokyo" style="margin-bottom:var(--s-2)">
-            <button class="btn" onclick="searchOsmByPlace(true)" data-zh="用地區搜尋 →" data-en="Search this place →">用地區搜尋 →</button>
-          </div>
-          <div style="margin-top:var(--s-2);font-size:12px;color:var(--ink3);line-height:1.6;" data-zh="會向你要求定位權限（只用嚟搵附近舖頭，唔會儲存）。資料來自 OpenStreetMap，結果可能因地區而有差異。" data-en="We’ll ask for location permission (only used to find nearby shops; nothing is stored). Data from OpenStreetMap; coverage varies by area.">會向你要求定位權限（只用嚟搵附近舖頭，唔會儲存）。資料來自 OpenStreetMap，結果可能因地區而有差異。</div>
+          <button type="button" class="go" id="osmGo" onclick="osmSearch()"></button>
+          <button type="button" class="link-btn" id="osmSwap" onclick="toggleOsmPlace()"></button>
+          <p class="small" id="osmNote"></p>
         </div>
-        <div class="u-txt-12 u-txt-muted u-mt-5" id="osmSourceLine"></div>
-        <div id="osmStatus" style="text-align:center;padding:var(--s-3) 0;color:var(--ink3);font-size:12px;"></div>
-        <div id="osmActions" class="chip-row is-hidden" aria-label="OSM actions">
-          <button class="chip" onclick="retryOsmSearch()" data-zh="再試一次" data-en="Retry">再試一次</button>
-        </div>
+        <p class="status" id="osmStatus" role="status" aria-live="polite"></p>
+        <div class="pills pills-center" id="osmActions" hidden><button type="button" class="soft" onclick="retryOsmSearch()" data-zh="再試一次" data-en="Try again">再試一次</button></div>
         <div id="osmShopList"></div>
       </div>
-    </div>
+    </main>
 
     <!-- 4: WIKI -->
-    <div class="panel" id="p-wiki">
-      <div class="page-head">
-        <div class="page-title"><span data-zh="線材" data-en="Yarn ">線材</span><em data-zh="Wiki" data-en="Wiki">Wiki</em></div>
-        <div class="page-sub" data-zh="纖維特性、保養、用途" data-en="Fiber properties, care & uses">纖維特性、保養、用途</div>
-      </div>
-      <input class="shop-search" id="wikiQ" placeholder="搜尋線材… / Search fiber…" oninput="renderWiki()">
+    <main class="panel" id="p-wiki">
+      <div class="scene scene-wiki" id="scene-wiki" role="img" data-label-zh="綿羊身上嘅毛變成毛線" data-label-en="A sheep whose fleece becomes the yarn" aria-label="綿羊身上嘅毛變成毛線"></div>
+      <div class="head"><h1 data-zh="線材 Wiki" data-en="Yarn wiki">線材 Wiki</h1><span class="head-side" data-zh="8 種纖維" data-en="8 fibers">8 種纖維</span></div>
+      <label class="search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 4.5A6.5 6.5 0 1 1 11 17.5A6.5 6.5 0 0 1 11 4.5ZM16 16L20 20"/></svg><input type="search" id="wikiQ" data-ph-zh="搜尋線材…" data-ph-en="Search fibers…" placeholder="搜尋線材…" data-label-zh="搜尋線材" data-label-en="Search fibers" aria-label="搜尋線材" oninput="renderWiki()"></label>
       <div id="fiberList"></div>
-    </div>
+    </main>
 
     <!-- 5: REFERENCE -->
-    <div class="panel" id="p-ref">
-      <div class="page-head">
-        <div class="page-title"><span data-zh="符號" data-en="Symbol ">符號</span><em data-zh="參考" data-en="Reference">參考</em></div>
-        <div class="page-sub" data-zh="符號對照 · 針號換算" data-en="Symbol guide · Needle sizes">符號對照 · 針號換算</div>
+    <main class="panel" id="p-ref">
+      <div class="scene scene-ref" id="scene-ref" role="img" data-label-zh="掛喺棒針上面嘅符號" data-label-en="Stitch symbols on a needle" aria-label="掛喺棒針上面嘅符號"></div>
+      <div class="head"><h1 data-zh="符號 &amp; 針號" data-en="Symbols &amp; sizes">符號 &amp; 針號</h1></div>
+      <div class="tabs tabs-six" id="refTabs" role="group" data-label-zh="對照表" data-label-en="Reference table" aria-label="對照表">
+        <button type="button" aria-pressed="true" onclick="setRef('sym-crochet',this)"><span data-zh="鈎針" data-en="Crochet">鈎針</span></button>
+        <button type="button" aria-pressed="false" onclick="setRef('sym-knit',this)"><span data-zh="針織" data-en="Knit">針織</span></button>
+        <button type="button" aria-pressed="false" onclick="setRef('uk-us',this)"><span data-zh="UK↔US" data-en="UK↔US">UK↔US</span></button>
+        <button type="button" aria-pressed="false" onclick="setRef('hook-sz',this)"><span data-zh="鈎針號" data-en="Hooks">鈎針號</span></button>
+        <button type="button" aria-pressed="false" onclick="setRef('knit-sz',this)"><span data-zh="棒針號" data-en="Needles">棒針號</span></button>
+        <button type="button" aria-pressed="false" onclick="setRef('pat-ai',this)"><span data-zh="解讀" data-en="Explain">解讀</span></button>
       </div>
-      <div class="pill-row" id="refToggle">
-        <button class="pill-btn active" onclick="setRef('sym-crochet',this)" data-zh="鈎針" data-en="Crochet">鈎針</button>
-        <button class="pill-btn" onclick="setRef('sym-knit',this)" data-zh="針織" data-en="Knitting">針織</button>
-        <button class="pill-btn" onclick="setRef('uk-us',this)" data-zh="UK↔US" data-en="UK↔US">UK↔US</button>
-        <button class="pill-btn" onclick="setRef('hook-sz',this)" data-zh="鈎針號" data-en="Hooks">鈎針號</button>
-        <button class="pill-btn" onclick="setRef('knit-sz',this)" data-zh="棒針號" data-en="Needles">棒針號</button>
-        <button class="pill-btn" onclick="setRef('pat-ai',this)" data-zh="解讀" data-en="Explain">解讀</button>
+      <div class="ref-pane" id="sym-crochet"><div id="symCrochetTable"></div></div>
+      <div class="ref-pane" id="sym-knit" hidden><div id="symKnitTable"></div></div>
+      <div class="ref-pane" id="uk-us" hidden>
+        <p class="warn" data-zh="US 同 UK 術語係唔同嘅！同一名稱代表唔同針法。" data-en="US and UK use the same words for different stitches!">US 同 UK 術語係唔同嘅！同一名稱代表唔同針法。</p>
+        <div id="ukUsTable"></div>
       </div>
-      <div class="card" id="sym-crochet">
-        <div class="sym-table" id="symCrochetTable"></div>
-      </div>
-      <div class="card" id="sym-knit" style="display:none">
-        <div class="sym-table" id="symKnitTable"></div>
-      </div>
-      <div class="card" id="uk-us" style="display:none">
-        <div class="sym-table" id="ukUsTable"></div>
-        <div class="tip-banner" data-zh="US 同 UK 術語係唔同嘅！同一名稱代表唔同針法。" data-en="US and UK use the same words for DIFFERENT stitches!">US 同 UK 術語係唔同嘅！同一名稱代表唔同針法。</div>
-      </div>
-      <div class="card" id="hook-sz" style="display:none">
-        <div id="hookSizeTable"></div>
-      </div>
-      <div class="card" id="knit-sz" style="display:none">
-        <div id="needleSizeTable"></div>
-      </div>
-      <div class="card" id="pat-ai" style="display:none">
-        <div class="card-label" data-zh="解讀英文 Pattern" data-en="Explain a pattern">解讀英文 Pattern</div>
-        <p class="pat-intro" data-zh="貼上一段英文 pattern，AI 會解釋入面嘅縮寫，再逐行翻譯做中文。" data-en="Paste an English pattern. AI explains the abbreviations, then walks through it line by line.">貼上一段英文 pattern，AI 會解釋入面嘅縮寫，再逐行翻譯做中文。</p>
-        <label for="patIn" data-zh="Pattern" data-en="Pattern">Pattern</label>
-        <textarea id="patIn" class="pat-input" rows="7" spellcheck="false" autocapitalize="off" maxlength="6000"></textarea>
+      <div class="ref-pane" id="hook-sz" hidden><div id="hookSizeTable"></div></div>
+      <div class="ref-pane" id="knit-sz" hidden><div id="needleSizeTable"></div></div>
+      <div class="ref-pane" id="pat-ai" hidden>
+        <label class="pat-field"><span data-zh="貼上一段英文 pattern，AI 會解釋縮寫，再逐行翻譯做中文。" data-en="Paste an English pattern. AI explains the abbreviations, then walks through it line by line.">貼上一段英文 pattern，AI 會解釋縮寫，再逐行翻譯做中文。</span>
+          <textarea id="patIn" class="pat-input" rows="6" spellcheck="false" autocapitalize="off" maxlength="6000"></textarea></label>
         <div class="pat-meta">
-          <button type="button" class="pat-link" onclick="patternSample()" data-zh="用範例試吓" data-en="Try a sample">用範例試吓</button>
-          <span id="patCount" class="pat-count" aria-live="off"></span>
+          <button type="button" class="link-btn" onclick="patternSample()" data-zh="用範例試吓" data-en="Try a sample">用範例試吓</button>
+          <span id="patCount" class="small"></span>
         </div>
-        <button type="button" class="btn" id="patGo" onclick="patternExplain()" data-zh="解讀" data-en="Explain">解讀</button>
-        <button type="button" class="btn pat-stop" id="patStop" onclick="patternStop()" hidden data-zh="停止" data-en="Stop">停止</button>
+        <button type="button" class="go" id="patGo" onclick="patternExplain()" data-zh="解讀" data-en="Explain">解讀</button>
+        <button type="button" class="go go-quiet" id="patStop" onclick="patternStop()" hidden data-zh="停止" data-en="Stop">停止</button>
         <div class="pat-status" id="patStatus" role="status" aria-live="polite"></div>
-        <div class="result-box pat-result" id="patResult" aria-live="polite" aria-busy="false">
+        <div class="pat-result" id="patResult" aria-live="polite" aria-busy="false">
           <div id="patOut"></div>
           <div class="pat-more" id="patMore" hidden>
-            <p class="pat-more-msg" id="patMoreMsg" role="status"></p>
-            <button type="button" class="btn" id="patMoreBtn" onclick="patternContinue()" data-zh="繼續解讀" data-en="Continue">繼續解讀</button>
+            <p class="small" id="patMoreMsg" role="status"></p>
+            <button type="button" class="go" id="patMoreBtn" onclick="patternContinue()" data-zh="繼續解讀" data-en="Continue">繼續解讀</button>
           </div>
           <div class="pat-foot" id="patFoot" hidden>
-            <p class="pat-disclaimer" data-zh="AI 解讀可能有錯。開工前對返原本 pattern，或者睇吓「鈎針」、「針織」同「UK↔US」對照表。" data-en="AI can get things wrong. Check against the original pattern, or the Crochet, Knitting and UK↔US tables, before you start.">AI 解讀可能有錯。開工前對返原本 pattern，或者睇吓「鈎針」、「針織」同「UK↔US」對照表。</p>
-            <button type="button" class="chip" onclick="patternCopy()" data-zh="複製解讀" data-en="Copy explanation">複製解讀</button>
+            <p class="small" data-zh="AI 解讀可能有錯。開工前對返原本 pattern，或者睇吓「鈎針」、「針織」同「UK↔US」對照表。" data-en="AI can get things wrong. Check against the original pattern, or the Crochet, Knit and UK↔US tables, before you start.">AI 解讀可能有錯。開工前對返原本 pattern，或者睇吓「鈎針」、「針織」同「UK↔US」對照表。</p>
+            <button type="button" class="soft" onclick="patternCopy()" data-zh="複製解讀" data-en="Copy explanation">複製解讀</button>
           </div>
         </div>
       </div>
-    </div>
+    </main>
 
-  </div><!-- /panels-track -->
-</div><!-- /swipe-container -->
+  </div>
+</div>
 
-<!-- TAB BAR -->
-<nav class="tab-bar" id="tabBar" aria-label="Primary">
-  <button class="tab-item active" onclick="goTo(0)" aria-label="Home" aria-current="page">
-    <span class="t-icon"><i class="pix-home"></i></span>
-    <span class="t-lbl" data-zh="主頁" data-en="Home">主頁</span>
-  </button>
-  <button class="tab-item" onclick="goTo(1)" aria-label="Calculator">
-    <span class="t-icon"><i class="pix-device-calculator"></i></span>
-    <span class="t-lbl" data-zh="計算" data-en="Calc">計算</span>
-  </button>
-  <button class="tab-item" onclick="goTo(2)" aria-label="Rows">
-    <span class="t-icon"><i class="pix-list"></i></span>
-    <span class="t-lbl" data-zh="行數" data-en="Rows">行數</span>
-  </button>
-  <button class="tab-item" onclick="goTo(3)" aria-label="Shops">
-    <span class="t-icon"><i class="pix-map-pin"></i></span>
-    <span class="t-lbl" data-zh="舖頭" data-en="Shops">舖頭</span>
-  </button>
-  <button class="tab-item" onclick="goTo(4)" aria-label="Wiki">
-    <span class="t-icon"><i class="pix-box"></i></span>
-    <span class="t-lbl" data-zh="線材" data-en="Wiki">線材</span>
-  </button>
-  <button class="tab-item" onclick="goTo(4.5)" aria-label="Reference">
-    <span class="t-icon"><i class="pix-book-open"></i></span>
-    <span class="t-lbl" data-zh="參考" data-en="Ref">參考</span>
-  </button>
+<nav class="tab-bar" id="tabBar" data-label-zh="主選單" data-label-en="Main" aria-label="主選單">
+  <button type="button" class="tab-item" onclick="goTo(0)"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11L12 4L20 11V20H14.5V14H9.5V20H4Z"/></svg><span data-zh="主頁" data-en="Home">主頁</span></button>
+  <button type="button" class="tab-item" onclick="goTo(1)"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3.5H19V20.5H5ZM8.5 7.5H15.5M9 12H9.01M12 12H12.01M15 12H15.01M9 16H9.01M12 16H15"/></svg><span data-zh="計算" data-en="Calc">計算</span></button>
+  <button type="button" class="tab-item" onclick="goTo(2)"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6.5H20M4 12H20M4 17.5H12"/></svg><span data-zh="行數" data-en="Rows">行數</span></button>
+  <button type="button" class="tab-item" onclick="goTo(3)"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21C8 16.5 5.5 13.5 5.5 10A6.5 6.5 0 0 1 18.5 10C18.5 13.5 16 16.5 12 21ZM12 12.2A2.2 2.2 0 1 0 12 7.8A2.2 2.2 0 0 0 12 12.2Z"/></svg><span data-zh="舖頭" data-en="Shops">舖頭</span></button>
+  <button type="button" class="tab-item" onclick="goTo(4)"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12C2.5 7.6 6 7 12 7S21.5 7.6 21.5 12 18 17 12 17 2.5 16.4 2.5 12ZM9 7V17M15 7V17M4.8 8.8L6.6 15.8M17.4 8.2L19.2 15.2"/></svg><span data-zh="線材" data-en="Wiki">線材</span></button>
+  <button type="button" class="tab-item" onclick="goTo(4.5)"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6.5C10 5 7 4.5 3.5 4.5V18C7 18 10 18.5 12 20C14 18.5 17 18 20.5 18V4.5C17 4.5 14 5 12 6.5ZM12 6.5V20"/></svg><span data-zh="參考" data-en="Ref">參考</span></button>
 </nav>
 
+<script src="/assets/js/art.js"></script>
 <script src="/assets/js/app.js"></script>
+<script src="/assets/js/features/counter.js"></script>
+<script src="/assets/js/features/calc.js"></script>
 <script src="/assets/js/data/fibers.js"></script>
 <script src="/assets/js/data/reference.js"></script>
 <script src="/assets/js/features/shops.js"></script>

@@ -1,4 +1,4 @@
-/* Pixel menus around realistic yarn. Colours come from /assets/css/tokens.css. */
+/* Pixel menus around realistic yarn. Colours come from ./tokens.css. */
 * { box-sizing: border-box; margin: 0; }
 html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
 body {

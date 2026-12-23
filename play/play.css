@@ -55,7 +55,7 @@ svg { display: block; flex: none; }
 .where h1 { font-size: 13px; font-weight: 500; line-height: 1.2; }
 .where p { margin-top: 3px; font-size: 18px; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
 
-@media (max-height: 640px) { .where { margin-top: -4px; } .where h1 { position: absolute; clip-path: inset(50%); } } /* short screens: just the count */
+@media (max-height: 640px) { .where { margin-top: -4px; } body:not(.lesson) .where h1 { position: absolute; clip-path: inset(50%); } } /* short screens: just the count, and the step of the lesson */
 
 /* ── THE PANEL BELOW ── */
 #hill { position: absolute; left: 0; bottom: calc(var(--pad-h) - 1px); width: 100%; height: 28px; pointer-events: none; }
@@ -118,14 +118,14 @@ svg { display: block; flex: none; }
 [data-screen="knit"].can-go-back #unknit { display: flex; }
 #look[aria-pressed="true"] { background: var(--go); color: var(--go-ink); }
 #undo { left: 16px; padding: 0 16px; font-weight: 500; display: none; }
-#look:active, #undo:active, #unknit:active, #next button:active, #sizes button:active, #rest:active, #shelf button:active { transform: scale(0.97); }
+#look:active, #undo:active, #unknit:active, #next button:active, #sizes button:active, #learn:active, #rest:active, #shelf button:active { transform: scale(0.97); }
 .is-turning #look, .is-turning #undo { visibility: hidden; }
 .looking #moves { opacity: 0.35; }
 [data-screen="wait"] #undo:not([hidden]) { display: block; }
 
 /* ── BETWEEN ROWS, AND BEFORE THE FIRST ONE ── */
 #guidePanel, #rowEnd, #start { visibility: hidden; opacity: 0; transition: opacity 0.25s; }
-[data-screen="knit"] #guidePanel, [data-screen="wait"] #rowEnd, [data-screen="ending"] #rowEnd, [data-screen="piece"] #rowEnd, [data-screen="start"] #start { visibility: visible; opacity: 1; }
+[data-screen="knit"] #guidePanel, [data-screen="wait"] #rowEnd, [data-screen="card"] #rowEnd, [data-screen="ending"] #rowEnd, [data-screen="piece"] #rowEnd, [data-screen="start"] #start { visibility: visible; opacity: 1; }
 #rowEnd, #start { position: absolute; left: 16px; right: 16px; top: 12px; text-align: center; }
 #start { z-index: 2; } /* above the area for dragging, which covers the whole screen */
 #rowDone { font-size: 22px; font-weight: 700; line-height: 1.35; }
@@ -134,7 +134,7 @@ svg { display: block; flex: none; }
   position: absolute; z-index: 2; left: 50%; bottom: calc(16px + var(--safe-b)); transform: translateX(-50%);
   width: min(100% - 32px, 400px); display: none; gap: 12px;
 }
-[data-screen="wait"] #next, [data-screen="piece"] #next { display: flex; }
+[data-screen="wait"] #next, [data-screen="card"] #next, [data-screen="piece"] #next { display: flex; }
 .is-turning #next, .is-turning #rowEnd { visibility: hidden; opacity: 0; }
 #next button {
   flex: 1; min-height: 52px; padding: 0 14px; border-radius: 28px; font-size: 17px; font-weight: 700; line-height: 1.1;
@@ -144,13 +144,14 @@ svg { display: block; flex: none; }
 #next #sideBtn.sure, #undo.sure { background: #F6D8CC; color: #8A3219; }
 
 #start h2 { font-size: 17px; font-weight: 700; line-height: 1.35; }
-#sizes { display: flex; justify-content: center; gap: 10px; margin: 10px auto 10px; max-width: 400px; }
+#sizes { display: flex; justify-content: center; gap: 10px; margin: 8px auto; max-width: 400px; }
 #sizes button {
-  flex: 1; min-height: 60px; border-radius: 16px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  flex: 1; min-height: 54px; border-radius: 16px; display: flex; flex-direction: column; align-items: center; justify-content: center;
   font-size: 13px; font-weight: 500; line-height: 1.25; color: var(--ink2); background: var(--field); transition: transform 0.12s;
 }
 #sizes b { font-size: 22px; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
-#askNote { font-size: 14px; font-weight: 500; line-height: 1.4; color: var(--ink2); }
+#learn { min-height: 44px; padding: 0 20px; border-radius: 22px; font-size: 15px; font-weight: 700; line-height: 1.1; background: var(--soft); transition: transform 0.12s; }
+#learn.first { background: var(--go); color: var(--go-ink); } /* until the lesson has been finished once */
 
 #rest { position: relative; z-index: 2; margin-top: -4px; min-height: 44px; padding: 0 18px; border-radius: 22px; font-size: 15px; font-weight: 700; line-height: 1.1; background: var(--soft); }
 #coach:empty { display: none; }
@@ -165,7 +166,7 @@ svg { display: block; flex: none; }
 #shelf button { flex: none; width: 76px; height: 76px; border-radius: 18px; overflow: hidden; font-size: 14px; font-weight: 700; color: var(--ink); background: var(--field); box-shadow: 0 2px 10px rgba(43, 27, 22, 0.2); }
 #shelf img { display: block; width: 76px; height: 76px; object-fit: cover; pointer-events: none; }
 
-[data-screen="start"] #look, [data-screen="piece"] #look, [data-screen="ending"] #look { display: none; }
+[data-screen="start"] #look, [data-screen="card"] #look, [data-screen="piece"] #look, [data-screen="ending"] #look { display: none; }
 body:not([data-screen="knit"]) #show { visibility: hidden; }
 [data-screen="piece"] #area { cursor: grab; }
 

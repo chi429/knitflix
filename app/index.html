@@ -102,7 +102,7 @@
     <!-- 1: CALC -->
     <div class="panel" id="p-calc">
       <div class="page-head">
-        <div class="page-title">用線<em>計算</em></div>
+        <div class="page-title"><span data-zh="用線" data-en="Yarn ">用線</span><em data-zh="計算" data-en="Calculator">計算</em></div>
         <div class="page-sub" data-zh="根據密度樣本計算用量" data-en="Calculate from tension swatch">根據密度樣本計算用量</div>
       </div>
       <div class="chip-row" id="calcChips">
@@ -155,6 +155,7 @@
           <div class="result-lbl" data-zh="預計需要" data-en="Estimated">預計需要</div>
           <div class="result-val" id="r-yarn-g">—</div>
           <div class="result-note" id="r-yarn-n"></div>
+          <div class="result-note" id="r-yarn-s"></div>
         </div>
       </div>
       <div id="m-remain" style="display:none">
@@ -164,7 +165,7 @@
             <div>
               <label data-zh="已織行數" data-en="Rows done">已織行數</label>
               <input type="number" id="dR" placeholder="30" min="1" oninput="clearErr(this)">
-              <div class="field-err" id="err-dR" data-zh="請填入已織行數" data-en="Enter rows done">請填入已織行數</div>
+              <div class="field-err" id="err-dR" data-zh="請填入已織行數，要少過總行數" data-en="Enter rows done (fewer than total)">請填入已織行數，要少過總行數</div>
             </div>
             <div>
               <label data-zh="總行數" data-en="Total rows">總行數</label>
@@ -188,7 +189,7 @@
     <!-- 2: COUNTER -->
     <div class="panel" id="p-count">
       <div class="page-head">
-        <div class="page-title">行數<em>記錄</em></div>
+        <div class="page-title"><span data-zh="行數" data-en="Row ">行數</span><em data-zh="記錄" data-en="Counter">記錄</em></div>
         <div class="page-sub" data-zh="追蹤織到第幾行" data-en="Track your current row">追蹤織到第幾行</div>
       </div>
       <div class="card">
@@ -219,7 +220,7 @@
     <!-- 3: SHOPS -->
     <div class="panel" id="p-shops">
       <div class="page-head">
-        <div class="page-title">香港<em>線材舖</em></div>
+        <div class="page-title"><span data-zh="香港" data-en="HK ">香港</span><em data-zh="線材舖" data-en="Yarn Shops">線材舖</em></div>
         <div class="page-sub" data-zh="8 間實體 + 網上舖頭" data-en="8 physical & online shops">8 間實體 + 網上舖頭</div>
       </div>
       <div class="chip-row" id="shopModeChips" aria-label="Shop source">
@@ -275,9 +276,7 @@
             onclick="toggleOsmPlaceOptions()"
             aria-controls="osmPlaceWrap"
             aria-expanded="false"
-            data-zh="唔用定位：輸入地區"
-            data-en="No GPS: search by place"
-          ><span class="tog-label">唔用定位：輸入地區</span><span class="pix-toggle-ui" aria-hidden="true"></span></button>
+          ><span class="tog-label" data-zh="唔用定位：輸入地區" data-en="No GPS: search by place">唔用定位：輸入地區</span><span class="pix-toggle-ui" aria-hidden="true"></span></button>
           <div id="osmPlaceWrap" class="is-hidden" style="margin-top:var(--s-2);">
             <label data-zh="地區 / 城市" data-en="Area / City">地區 / 城市</label>
             <input type="text" id="osmPlace" class="shop-search" placeholder="例如：旺角 / Mong Kok / Tokyo" style="margin-bottom:var(--s-2)">
@@ -297,7 +296,7 @@
     <!-- 4: WIKI -->
     <div class="panel" id="p-wiki">
       <div class="page-head">
-        <div class="page-title">線材<em>Wiki</em></div>
+        <div class="page-title"><span data-zh="線材" data-en="Yarn ">線材</span><em data-zh="Wiki" data-en="Wiki">Wiki</em></div>
         <div class="page-sub" data-zh="纖維特性、保養、用途" data-en="Fiber properties, care & uses">纖維特性、保養、用途</div>
       </div>
       <input class="shop-search" id="wikiQ" placeholder="搜尋線材… / Search fiber…" oninput="renderWiki()">
@@ -307,7 +306,7 @@
     <!-- 5: REFERENCE -->
     <div class="panel" id="p-ref">
       <div class="page-head">
-        <div class="page-title">符號<em>參考</em></div>
+        <div class="page-title"><span data-zh="符號" data-en="Symbol ">符號</span><em data-zh="參考" data-en="Reference">參考</em></div>
         <div class="page-sub" data-zh="符號對照 · 針號換算" data-en="Symbol guide · Needle sizes">符號對照 · 針號換算</div>
       </div>
       <div class="pill-row" id="refToggle">
@@ -348,6 +347,10 @@
         <div class="pat-status" id="patStatus" role="status" aria-live="polite"></div>
         <div class="result-box pat-result" id="patResult" aria-live="polite" aria-busy="false">
           <div id="patOut"></div>
+          <div class="pat-more" id="patMore" hidden>
+            <p class="pat-more-msg" id="patMoreMsg" role="status"></p>
+            <button type="button" class="btn" id="patMoreBtn" onclick="patternContinue()" data-zh="繼續解讀" data-en="Continue">繼續解讀</button>
+          </div>
           <div class="pat-foot" id="patFoot" hidden>
             <p class="pat-disclaimer" data-zh="AI 解讀可能有錯。開工前對返原本 pattern，或者睇吓「鈎針」、「針織」同「UK↔US」對照表。" data-en="AI can get things wrong. Check against the original pattern, or the Crochet, Knitting and UK↔US tables, before you start.">AI 解讀可能有錯。開工前對返原本 pattern，或者睇吓「鈎針」、「針織」同「UK↔US」對照表。</p>
             <button type="button" class="chip" onclick="patternCopy()" data-zh="複製解讀" data-en="Copy explanation">複製解讀</button>

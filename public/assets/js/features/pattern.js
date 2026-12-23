@@ -1,10 +1,11 @@
-// Pattern explainer: paste an English pattern, Claude explains the abbreviations
+// Pattern explainer: paste an English pattern, an AI model explains the abbreviations
 // and translates it line by line. Talks to /api/explain-pattern (Vercel function).
 
 (function () {
   const ENDPOINT = '/api/explain-pattern';
   const MAX_CHARS = 4000;
   const STREAM_ERROR_MARK = '\u001eERR';
+  const STREAM_CUT_MARK = '\u001eCUT';
 
   const SAMPLE = [
     'Cast on 24 sts.',
@@ -39,12 +40,23 @@
       zh: '解讀中途斷咗，上面係已經收到嘅部分。可以再撳「解讀」重新嚟過。',
       en: 'The explanation stopped part-way. What arrived so far is above. Press Explain to run it again.',
     },
+    cut: {
+      zh: (done, total) => `Pattern 太長，暫時解讀咗 ${total} 行入面嘅頭 ${done} 行。`,
+      en: (done, total) => `This is a long pattern. Explained the first ${done} of ${total} lines so far.`,
+    },
+    cut_no_progress: {
+      zh: 'Pattern 太長，解讀唔晒。請分段貼。',
+      en: 'This pattern is too long to finish. Paste it in smaller parts.',
+    },
     stopped: { zh: '已停止', en: 'Stopped' },
     copied: { zh: '已複製', en: 'Copied' },
   };
 
   let controller = null;
   let rawText = '';
+  // The pattern being explained. A long one takes several requests: `done` source
+  // lines are finished so far and `text` is their explanation.
+  let job = null; // { pattern, lines, done, text }
 
   const $ = (id) => document.getElementById(id);
   const t = (key, ...args) => {
@@ -66,6 +78,7 @@
     const out = $('patOut');
     out.replaceChildren();
     const lines = text.split('\n');
+    const headings = new Set();
     let table = null;
 
     lines.forEach((line, i) => {
@@ -75,7 +88,9 @@
 
       if (trimmed.startsWith('## ')) {
         table = null;
-        out.append(el('div', 'card-label pat-h', trimmed.slice(3)));
+        // A continued pattern repeats its heading: show it once.
+        if (!headings.has(trimmed)) out.append(el('div', 'card-label pat-h', trimmed.slice(3)));
+        headings.add(trimmed);
         return;
       }
 
@@ -132,6 +147,28 @@
     c.classList.toggle('is-over', n > MAX_CHARS);
   }
 
+  // The "Continue" block under an unfinished explanation.
+  function showMore(msg, { canContinue = true, isError = false } = {}) {
+    $('patMore').hidden = false;
+    $('patMoreMsg').textContent = msg;
+    $('patMoreMsg').classList.toggle('is-err', isError);
+    $('patMoreBtn').hidden = !canContinue;
+  }
+
+  // Finds the last pattern line the model copied into its answer. Its translation may be
+  // cut off, so that line is redone: everything before it is kept.
+  function findProgress(text, sourceLines) {
+    const norm = (s) => s.trim().replace(/\s+/g, ' ').toLowerCase();
+    const source = sourceLines.map(norm);
+    let next = 0, last = null, pos = 0;
+    for (const line of text.split('\n')) {
+      const i = source.indexOf(norm(line), next);
+      if (i !== -1) { last = { index: i, pos }; next = i + 1; }
+      pos += line.length + 1;
+    }
+    return last;
+  }
+
   // ── Actions ─────────────────────────────────────────────
 
   window.patternSample = function () {
@@ -164,12 +201,26 @@
     if (!pattern) { setStatus(t('empty'), true); $('patIn').focus(); return; }
     if (pattern.length > MAX_CHARS) { setStatus(t('too_long'), true); return; }
 
+    job = { pattern, lines: pattern.split('\n').map(s => s.trim()).filter(Boolean), done: 0, text: '' };
+    await run();
+  };
+
+  window.patternContinue = async function () {
+    if (job && !controller) await run();
+  };
+
+  async function run() {
+    const continued = job.done > 0;
+    // On a continued run the reader is at the bottom of the page, so errors go there.
+    const fail = (msg) => { if (continued) showMore(msg, { isError: true }); else setStatus(msg, true); };
+
     controller = new AbortController();
-    rawText = '';
+    rawText = job.text;
     setStatus('');
     $('patResult').classList.add('show');
     $('patFoot').hidden = true;
-    renderOutput('', true);
+    $('patMore').hidden = true;
+    renderOutput(rawText, true);
     setBusy(true);
 
     let failed = false;
@@ -177,7 +228,11 @@
       const res = await fetch(ENDPOINT, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ pattern, lang }),
+        body: JSON.stringify({
+          pattern: continued ? job.lines.slice(job.done).join('\n') : job.pattern,
+          lang,
+          continued,
+        }),
         signal: controller.signal,
       });
 
@@ -185,8 +240,8 @@
         let code = 'upstream';
         try { code = (await res.json()).error || code; } catch {}
         failed = true;
-        setStatus(T[code] ? t(code) : t('upstream'), true);
-        $('patResult').classList.remove('show');
+        fail(T[code] ? t(code) : t('upstream'));
+        if (!continued) $('patResult').classList.remove('show');
         return;
       }
 
@@ -207,14 +262,26 @@
       if (rawText.includes(STREAM_ERROR_MARK)) {
         failed = true;
         rawText = cleanText();
-        setStatus(t('broke'), true);
+        fail(t('broke'));
+      } else if (rawText.includes(STREAM_CUT_MARK)) {
+        rawText = cleanText();
+        const newText = rawText.slice(job.text.length);
+        const progress = findProgress(newText, job.lines.slice(job.done));
+        if (progress && progress.index > 0) {
+          job.done += progress.index;
+          job.text = job.text + newText.slice(0, progress.pos);
+          rawText = job.text;
+          showMore(t('cut', job.done, job.lines.length));
+        } else {
+          showMore(t('cut_no_progress'), { canContinue: false, isError: true });
+        }
       }
     } catch (err) {
       if (err.name === 'AbortError') {
-        setStatus(t('stopped'));
+        if (continued) showMore(t('stopped')); else setStatus(t('stopped'));
       } else {
         failed = true;
-        setStatus(rawText ? t('broke') : t('network'), true);
+        fail(rawText.length > job.text.length ? t('broke') : t('network'));
         if (!rawText) $('patResult').classList.remove('show');
       }
     } finally {
@@ -227,10 +294,10 @@
         $('patResult').classList.remove('show');
       }
     }
-  };
+  }
 
   function cleanText() {
-    return rawText.replace(STREAM_ERROR_MARK, '');
+    return rawText.replace(STREAM_ERROR_MARK, '').replace(STREAM_CUT_MARK, '');
   }
 
   // ── Language toggle ─────────────────────────────────────

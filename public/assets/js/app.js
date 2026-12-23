@@ -45,12 +45,14 @@ function goTo(tabIdx) {
     e.preventDefault();
     dragDelta = dx;
     const baseX = currentPanel * 100;
-    const pct = (dragDelta / container.offsetWidth) * 100;
-    const resist = Math.abs(pct) > 30 ? 0.3 : 1;
-    track.style.transform = `translateX(calc(-${baseX}% + ${dragDelta * resist}px))`;
+    // Follow the finger for 30% of the width, then resist (continuously, so no jump).
+    const free = container.offsetWidth * 0.3;
+    const over = Math.max(0, Math.abs(dragDelta) - free);
+    const shift = Math.sign(dragDelta) * (Math.abs(dragDelta) - over * 0.7);
+    track.style.transform = `translateX(calc(-${baseX}% + ${shift}px))`;
   }, {passive:false});
 
-  container.addEventListener('touchend', () => {
+  function endDrag() {
     if (!isDragging || !isHoriz) { isDragging = false; return; }
     isDragging = false;
     track.style.transition = '';
@@ -62,12 +64,26 @@ function goTo(tabIdx) {
     } else {
       track.style.transform = `translateX(-${currentPanel * 100}%)`;
     }
-  });
+  }
+  container.addEventListener('touchend', endDrag);
+  container.addEventListener('touchcancel', () => { dragDelta = 0; endDrag(); });
+
+  // Panels off screen can't be focused; otherwise Tab scrolls half a panel into view.
+  function setActivePanel(idx) {
+    const hadFocus = track.contains(document.activeElement);
+    PANEL_IDS.forEach((id, i) => { document.getElementById(id).inert = i !== idx; });
+    const panel = document.getElementById(PANEL_IDS[idx]);
+    if (hadFocus && !panel.contains(document.activeElement)) {
+      panel.tabIndex = -1;
+      panel.focus({ preventScroll: true });
+    }
+  }
 
   function goToPanel(idx, opts) {
     if (idx < 0 || idx >= PANELS) return;
     const instant = opts && opts.instant;
     currentPanel = idx;
+    container.scrollLeft = 0; // for browsers without overflow:clip
     if (instant) track.style.transition = 'none';
     track.style.transform = `translateX(-${idx * 100}%)`;
     if (instant) { void track.offsetWidth; track.style.transition = ''; }
@@ -81,6 +97,7 @@ function goTo(tabIdx) {
       b.classList.toggle('active', isActive);
       if (isActive) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
     });
+    setActivePanel(idx);
     const panel = document.getElementById(PANEL_IDS[idx]);
     if (panel) panel.scrollTop = 0;
     if (idx === 0) updateHeroBadge();
@@ -94,19 +111,28 @@ function goTo(tabIdx) {
   }
   window.addEventListener('hashchange', () => { const i = panelFromHash(); if (i !== currentPanel) goToPanel(i); });
   const start = panelFromHash();
-  if (start !== 0) goToPanel(start, { instant: true, replace: true }); else history.replaceState(null, '', '#home');
+  goToPanel(start, { instant: true, replace: true });
 })();
 
 function toggleLang() {
-  lang = lang==='zh'?'en':'zh';
+  setLang(lang==='zh'?'en':'zh');
+  try { localStorage.setItem('knitflix_lang', lang); } catch(e) {}
+}
+
+function setLang(next) {
+  lang = next==='en'?'en':'zh';
+  document.documentElement.lang = lang==='zh'?'zh-HK':'en';
   document.getElementById('langBtn').textContent = lang==='zh'?'EN':'中';
   document.querySelectorAll('[data-zh]').forEach(el => {
     if (el.tagName !== 'INPUT') el.textContent = lang==='zh'?el.dataset.zh:el.dataset.en;
   });
   if (typeof renderShops === 'function') renderShops();
+  if (typeof renderOsmShops === 'function') renderOsmShops();
   if (typeof renderWiki === 'function') renderWiki();
   if (typeof renderReference === 'function') renderReference(true);
   if (typeof renderPatternLang === 'function') renderPatternLang();
+  renderYarnResult();
+  renderRemainResult();
   updateProg();
 }
 
@@ -117,16 +143,18 @@ function toggleSwatchTip() {
 
 function showErr(id) {
   const input = document.getElementById(id);
-  const err = document.getElementById(id+'-err');
+  const err = document.getElementById('err-'+id);
   input?.classList.add('err');
+  input?.setAttribute('aria-invalid', 'true');
   err?.classList.add('show');
 }
 function clearErr(elOrId) {
   const id = typeof elOrId === 'string' ? elOrId : elOrId?.id;
   if (!id) return;
   const input = document.getElementById(id);
-  const err = document.getElementById(id+'-err');
+  const err = document.getElementById('err-'+id);
   input?.classList.remove('err');
+  input?.removeAttribute('aria-invalid');
   err?.classList.remove('show');
 }
 
@@ -137,25 +165,44 @@ function setCalcMode(m, btn) {
   document.getElementById('m-remain').style.display = m==='remain'?'block':'none';
 }
 
+// Last results, kept so the language toggle can redraw them.
+let yarnResult = null, remainResult = null;
+
 function calcYarn() {
+  const sSt=+document.getElementById('sSt').value;
+  const sRw=+document.getElementById('sRw').value;
   const sG=+document.getElementById('sGm').value;
   const pW=+document.getElementById('pW').value;
   const pH=+document.getElementById('pH').value;
   const bG=+document.getElementById('bG').value;
   let valid = true;
   ['sSt','sRw','sGm','pW','pH'].forEach(id => clearErr(id));
-  if (!document.getElementById('sSt').value) { showErr('sSt'); valid=false; }
-  if (!document.getElementById('sRw').value) { showErr('sRw'); valid=false; }
+  if (!sSt || sSt <= 0) { showErr('sSt'); valid=false; }
+  if (!sRw || sRw <= 0) { showErr('sRw'); valid=false; }
   if (!sG || sG <= 0) { showErr('sGm'); valid=false; }
   if (!pW || pW <= 0) { showErr('pW'); valid=false; }
   if (!pH || pH <= 0) { showErr('pH'); valid=false; }
   if (!valid) return;
-  const g=Math.ceil(pW*pH/100*sG*1.1);
+  // Swatch is 10×10cm: weight scales with area, stitches with width, rows with length.
+  yarnResult = {
+    g: Math.ceil(pW*pH/100*sG*1.1),
+    bG: bG > 0 ? bG : 0,
+    stitches: Math.round(pW/10*sSt),
+    rows: Math.round(pH/10*sRw),
+  };
+  renderYarnResult();
+  document.getElementById('r-yarn').classList.add('show');
+}
+
+function renderYarnResult() {
+  if (!yarnResult) return;
+  const { g, bG, stitches, rows } = yarnResult;
   document.getElementById('r-yarn-g').textContent=g+'g';
   document.getElementById('r-yarn-n').textContent=bG?
     (lang==='zh'?`約 ${Math.ceil(g/bG)} 球（每球 ${bG}g）· 含10%預留`:`~${Math.ceil(g/bG)} ball(s) (${bG}g each) · 10% buffer included`):
     (lang==='zh'?'已含10%預留份量':'Includes 10% buffer');
-  document.getElementById('r-yarn').classList.add('show');
+  document.getElementById('r-yarn-s').textContent=lang==='zh'?
+    `起針約 ${stitches} 針 · 織約 ${rows} 行`:`Cast on ~${stitches} sts · work ~${rows} rows`;
 }
 
 function calcRemain() {
@@ -167,17 +214,18 @@ function calcRemain() {
   if (!done || done <= 0) { showErr('dR'); valid=false; }
   if (!total || total <= 0) { showErr('tR'); valid=false; }
   if (!used || used <= 0) { showErr('uG'); valid=false; }
-  if (valid && done >= total) {
-    showErr('dR');
-    const errEl = document.getElementById('dR-err');
-    if (errEl) errEl.textContent = lang==='zh'?'已織行數不能多於總行數':'Rows done must be less than total';
-    valid=false;
-  }
+  if (valid && done >= total) { showErr('dR'); valid=false; }
   if (!valid) return;
-  const rem=Math.ceil(used/done*(total-done));
+  remainResult = { rem: Math.ceil(used/done*(total-done)), used, done, total };
+  renderRemainResult();
+  document.getElementById('r-rem').classList.add('show');
+}
+
+function renderRemainResult() {
+  if (!remainResult) return;
+  const { rem, used, done, total } = remainResult;
   document.getElementById('r-rem-g').textContent=rem+'g';
   document.getElementById('r-rem-n').textContent=lang==='zh'?`總用量約 ${Math.ceil(used+rem)}g · 完成度 ${Math.round(done/total*100)}%`:`Total ~${Math.ceil(used+rem)}g · ${Math.round(done/total*100)}% done`;
-  document.getElementById('r-rem').classList.add('show');
 }
 
 // 浮誇 pixel fireworks — multi-wave burst + shockwave ring + screen flash
@@ -355,9 +403,10 @@ function updateProg() {
     txt.classList.toggle('prog-pct-done', done);
     // Only persist when user explicitly set a value (not just placeholder).
     const tgtEl = document.getElementById('tgtRow');
-    if (tgtEl && (tgtEl.value ?? '').trim()) {
-      try { localStorage.setItem('knitflix_target', t); } catch(e) {}
-    }
+    try {
+      if ((tgtEl?.value ?? '').trim()) localStorage.setItem('knitflix_target', t);
+      else localStorage.removeItem('knitflix_target');
+    } catch(e) {}
   } else {
     fill.style.width = '0%';
     txt.textContent  = '0%';
@@ -388,16 +437,14 @@ function setRef(id, btn) {
 
 /** Google Apps Script / Sheet may return a bare array or { shops, data, rows, ... }. */
 function normalizeShopsPayload(raw) {
-  if (!raw) return [];
-  if (Array.isArray(raw)) return raw;
-  if (typeof raw === 'object') {
+  let rows = [];
+  if (Array.isArray(raw)) rows = raw;
+  else if (raw && typeof raw === 'object') {
     const keys = ['shops', 'data', 'rows', 'result', 'items', 'records'];
-    for (const k of keys) {
-      if (Array.isArray(raw[k])) return raw[k];
-    }
-    if (raw.data && typeof raw.data === 'object' && Array.isArray(raw.data.rows)) return raw.data.rows;
+    rows = keys.map(k => raw[k]).find(Array.isArray) || (Array.isArray(raw.data?.rows) ? raw.data.rows : []);
   }
-  return [];
+  // Skip unfinished rows (e.g. a test row in the Sheet with only a name).
+  return rows.filter(s => s && s.nameZh && s.nameEn && s.area);
 }
 
 document.addEventListener('DOMContentLoaded', function() {
@@ -411,7 +458,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const saved = parseInt(localStorage.getItem('knitflix_rows') || '0');
     const savedT = parseInt(localStorage.getItem('knitflix_target') || '0');
     if (saved > 0) { rowCount = saved; document.getElementById('rowNum').textContent = saved; }
-    if (savedT > 0) { document.getElementById('tgtRow').value = savedT; updateProg(); }
+    if (savedT > 0) { document.getElementById('tgtRow').value = savedT; }
   } catch(e) {}
 
   // 1) Fast path: render immediately from cached shops (if available).
@@ -432,69 +479,52 @@ document.addEventListener('DOMContentLoaded', function() {
   } catch (e) {}
   window.__SHOPS_SOURCE = window.SHOPS?.length ? (window.__SHOPS_CACHE_TS ? 'cache' : 'unknown') : 'none';
 
-  if (typeof renderShops === 'function') renderShops();
-  if (typeof renderWiki === 'function') renderWiki();
-  if (typeof renderReference === 'function') renderReference();
-  updateHeroBadge();
-  document.querySelectorAll('.tab-item')[0]?.classList.add('active');
+  // Draws every tool in the saved language (Chinese by default).
+  let savedLang = null;
+  try { savedLang = localStorage.getItem('knitflix_lang'); } catch (e) {}
+  window.__SHOPS_LOADING = true;
+  setLang(savedLang || 'zh');
 
-  // 2) Slow path: refresh shops from remote/local sources and rerender.
+  // 2) Slow path: refresh shops from the Sheet. On a first visit there is no cache,
+  // so show the bundled list while the Sheet (a few seconds) is on its way.
   (async function loadShops() {
-    try {
-      async function fetchJsonWithTimeout(url, opts) {
-        const timeoutMs = typeof opts?.timeoutMs === 'number' ? opts.timeoutMs : 4500;
-        const controller = new AbortController();
-        const t = setTimeout(() => controller.abort(), timeoutMs);
-        try {
-          const res = await fetch(url, { ...opts, signal: controller.signal });
-          return res;
-        } finally {
-          clearTimeout(t);
-        }
+    async function fetchShops(url, timeoutMs) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        const res = await fetch(url, { cache: 'no-store', signal: controller.signal });
+        return res.ok ? normalizeShopsPayload(await res.json()) : [];
+      } catch (e) {
+        return []; // offline, timed out or not JSON: keep whatever we have
+      } finally {
+        clearTimeout(timer);
       }
+    }
+    function show(rows, source) {
+      window.SHOPS = rows;
+      window.__SHOPS_SOURCE = source;
+      if (typeof renderShops === 'function') renderShops();
+    }
 
-      const remoteUrl =
-        (typeof window !== 'undefined' && typeof window.SHOPS_ENDPOINT === 'string' && window.SHOPS_ENDPOINT.trim())
-          ? window.SHOPS_ENDPOINT.trim()
-          : null;
+    const endpoint = String(window.SHOPS_ENDPOINT || '').trim();
+    const remote = endpoint ? fetchShops(endpoint, 12000) : Promise.resolve([]);
 
-      if (remoteUrl) {
-        const remoteRes = await fetchJsonWithTimeout(remoteUrl, { cache: 'no-store', timeoutMs: 12000 });
-        if (remoteRes.ok) {
-          const text = await remoteRes.text();
-          let parsed;
-          try {
-            parsed = JSON.parse(text);
-          } catch (parseErr) {
-            window.__SHOPS_LOAD_ERROR = 'remote_json';
-            parsed = null;
-          }
-          const remoteRows = normalizeShopsPayload(parsed);
-          if (remoteRows.length > 0) {
-            window.SHOPS = remoteRows;
-            try {
-              localStorage.setItem('knitflix_shops_cache', JSON.stringify(remoteRows));
-              localStorage.setItem('knitflix_shops_cache_ts', String(Date.now()));
-            } catch (e) {}
-            window.__SHOPS_CACHE_TS = Date.now();
-            window.__SHOPS_SOURCE = 'google';
-            if (typeof renderShops === 'function') renderShops();
-            return;
-          }
-        }
-      }
+    if (!window.SHOPS?.length) {
+      const localRows = await fetchShops('/assets/data/shops.json', 2500);
+      if (localRows.length) show(localRows, 'local');
+    }
 
-      const localRes = await fetchJsonWithTimeout('./assets/data/shops.json', { cache: 'no-store', timeoutMs: 2500 });
-      if (!localRes.ok) return;
-      const localData = await localRes.json();
-      const localRows = normalizeShopsPayload(localData);
-      if (localRows.length > 0) {
-        window.SHOPS = localRows;
-        window.__SHOPS_SOURCE = 'local';
-        if (typeof renderShops === 'function') renderShops();
-      }
-    } catch (e) {
-      // If fetch fails (e.g. opened as file://), keep whatever we have (cached/global)
+    const remoteRows = await remote;
+    window.__SHOPS_LOADING = false;
+    if (remoteRows.length) {
+      window.__SHOPS_CACHE_TS = Date.now();
+      try {
+        localStorage.setItem('knitflix_shops_cache', JSON.stringify(remoteRows));
+        localStorage.setItem('knitflix_shops_cache_ts', String(window.__SHOPS_CACHE_TS));
+      } catch (e) {}
+      show(remoteRows, 'google');
+    } else if (typeof renderShops === 'function') {
+      renderShops();
     }
   })();
 });

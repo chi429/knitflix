@@ -10,6 +10,7 @@
   --sage: #99ffff;        /* mint / transformation flash */
   --moon: #ffffcc;        /* sailor moon yellow */
 
+  --danger: #c2185b;      /* error text: readable on white, unlike --rust */
   --ink: #332244;         /* deep purple ink */
   --ink2: rgba(51,34,68,0.85);
   --ink3: rgba(51,34,68,0.65);

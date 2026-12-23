@@ -9,6 +9,17 @@ function _esc(s) {
     .replaceAll("'","&#39;");
 }
 
+// Table heading in the current language (these are redrawn on every language change).
+function _head(zh, en) {
+  return `<div>${_esc(lang === 'zh' ? zh : en)}</div>`;
+}
+
+function _symbol(r) {
+  return r.svg
+    ? `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="${_esc(r.svg)}"/></svg>`
+    : _esc(r.ico);
+}
+
 function _yarnTagClass(tag) {
   const t = (tag || '').toLowerCase();
   if (t.includes('lace') || t.includes('fingering')) return 'ytag ytag-lace';
@@ -25,12 +36,12 @@ window.renderReference = function renderReference(force) {
   if (crochetEl && (shouldReset || crochetEl.childElementCount === 0)) {
     if (shouldReset) crochetEl.innerHTML = '';
     crochetEl.innerHTML = [
-      `<div class="sym-row hdr"><div></div><div data-zh="鈎針" data-en="Crochet">鈎針</div><div data-zh="針織對應" data-en="Knit Equiv">針織對應</div></div>`,
+      `<div class="sym-row hdr"><div></div>${_head('鈎針', 'Crochet')}${_head('針織對應', 'Knit Equiv')}</div>`,
       ...ref.symbols.crochet.map(r => {
         const name = lang === 'zh' ? r.nameZh : r.nameEn;
         const equiv = lang === 'zh' ? r.equivZh : r.equivEn;
         return `<div class="sym-row">
-          <div class="sym-ico">${_esc(r.ico)}</div>
+          <div class="sym-ico">${_symbol(r)}</div>
           <div><div class="sn">${_esc(name)}</div><div class="sd">${_esc(r.abbr)}</div></div>
           <div><div class="se">${_esc(equiv)}</div></div>
         </div>`;
@@ -43,11 +54,11 @@ window.renderReference = function renderReference(force) {
   if (knitEl && (shouldReset || knitEl.childElementCount === 0)) {
     if (shouldReset) knitEl.innerHTML = '';
     knitEl.innerHTML = [
-      `<div class="sym-row hdr"><div></div><div data-zh="針織" data-en="Knitting">針織</div><div data-zh="鈎針對應" data-en="Crochet">鈎針對應</div></div>`,
+      `<div class="sym-row hdr"><div></div>${_head('針織', 'Knitting')}${_head('鈎針對應', 'Crochet Equiv')}</div>`,
       ...ref.symbols.knit.map(r => {
         const name = lang === 'zh' ? r.nameZh : r.nameEn;
         return `<div class="sym-row">
-          <div class="sym-ico">${_esc(r.ico)}</div>
+          <div class="sym-ico">${_symbol(r)}</div>
           <div><div class="sn">${_esc(name)}</div><div class="sd">${_esc(r.abbr)}</div></div>
           <div><div class="se">${_esc(r.equiv)}</div></div>
         </div>`;
@@ -76,7 +87,7 @@ window.renderReference = function renderReference(force) {
   if (hookEl && (shouldReset || hookEl.childElementCount === 0)) {
     if (shouldReset) hookEl.innerHTML = '';
     hookEl.innerHTML = `<table class="size-tbl">
-      <thead><tr><th>mm</th><th>US</th><th>JP</th><th data-zh="線材" data-en="Yarn">線材</th></tr></thead>
+      <thead><tr><th>mm</th><th>US</th><th>JP</th><th>${lang === 'zh' ? '線材' : 'Yarn'}</th></tr></thead>
       <tbody>
         ${ref.sizes.hooks.map(r => `<tr>
           <td class="mm-val">${_esc(r.mm)}</td>
@@ -93,7 +104,7 @@ window.renderReference = function renderReference(force) {
   if (needleEl && (shouldReset || needleEl.childElementCount === 0)) {
     if (shouldReset) needleEl.innerHTML = '';
     needleEl.innerHTML = `<table class="size-tbl">
-      <thead><tr><th>mm</th><th>US</th><th>UK</th><th data-zh="線材" data-en="Yarn">線材</th></tr></thead>
+      <thead><tr><th>mm</th><th>US</th><th>UK</th><th>${lang === 'zh' ? '線材' : 'Yarn'}</th></tr></thead>
       <tbody>
         ${ref.sizes.needles.map(r => `<tr>
           <td class="mm-val">${_esc(r.mm)}</td>

@@ -42,8 +42,11 @@ Open `http://localhost:5173/app/` in dev.
 
 This app can load shop data from a Google Sheet via a Google Apps Script web app that returns JSON.
 
-- **Remote (preferred)**: set `window.SHOPS_ENDPOINT` in `index.html` to your Apps Script URL
-- **Fallback**: `assets/data/shops.json` if the endpoint is blank/unreachable
+- **Remote (preferred)**: set `window.SHOPS_ENDPOINT` in `app/index.html` to your Apps Script URL
+- **Fallback**: `/assets/data/shops.json`, shown on a first visit until the Sheet answers, or if it can't be reached
+- Rows without `nameZh`, `nameEn` or `area` are treated as unfinished and hidden
+
+`shops.csv` is the same list, ready to import into the Sheet. Text that contains a comma must stay in double quotes, otherwise the columns after it shift.
 
 #### Sheet tab name + columns
 
@@ -148,7 +151,7 @@ Then the page will be available at:
 
 ### Pattern explainer (Ref → 解讀)
 
-Paste an English knitting or crochet pattern; an AI model explains each abbreviation and translates the pattern line by line (Traditional Chinese, or English when the app is in EN). The answer streams in as it's written, can be stopped part-way, and keeps whatever arrived if the connection drops.
+Paste an English knitting or crochet pattern; an AI model explains each abbreviation and translates the pattern line by line (Traditional Chinese, or English when the app is in EN). The answer streams in as it's written, can be stopped part-way, and keeps whatever arrived if the connection drops. Patterns longer than about 25 rows are explained in parts: a Continue button picks up at the line where the last part ended.
 
 - Frontend: `public/assets/js/features/pattern.js`
 - Backend: `api/explain-pattern.js`, a Vercel Function that calls an OpenAI-compatible chat API with `fetch` and streams plain text back. No SDK, no extra dependencies.

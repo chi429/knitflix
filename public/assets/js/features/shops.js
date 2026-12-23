@@ -2,7 +2,7 @@
 
 let shopMode = 'curated'; // 'curated' | 'osm'
 let lastOsmResults = [];
-let lastOsmSearch = null; // { mode: 'geo'|'place', origin, radius, keyword, place }
+let lastOsmSearch = null; // { mode: 'geo' } or { mode: 'place', place }, for the Retry button
 let osmPlaceOptionsOpen = false;
 
 window.setShopMode = function setShopMode(mode, btn) {
@@ -113,7 +113,11 @@ window.renderShops = function renderShops() {
       <div class="shop-hrs">${hrs} · ${statusHtml}</div>
       ${links.length ? `<div class="shop-actions">${links.join('')}</div>` : ''}
     </div>`;
-  }).join('') || `<div style="text-align:center;padding:32px;color:var(--ink3);font-size:14px;">${lang==='zh'?'找不到舖頭':'No shops found'}</div>`;
+  }).join('') || `<div style="text-align:center;padding:32px;color:var(--ink3);font-size:14px;">${
+    shops.length ? (lang==='zh'?'找不到舖頭':'No shops found')
+      : window.__SHOPS_LOADING ? (lang==='zh'?'載入緊舖頭…':'Loading shops…')
+      : (lang==='zh'?'載入唔到舖頭，檢查吓網絡再試':'Couldn’t load the shops. Check your connection and try again.')
+  }</div>`;
 };
 
 function setOsmStatus(msg) {
@@ -144,6 +148,16 @@ function escapeOverpassRegex(s) {
   return String(s).replace(/[\\^$.*+?()[\]{}|]/g, '\\$&');
 }
 
+/** Only http(s) links get through (OSM is publicly editable). "shop.com" becomes https://shop.com. */
+function safeUrl(raw) {
+  const s = String(raw ?? '').trim();
+  if (!s) return null;
+  try {
+    const url = new URL(/^[a-z][a-z0-9+.-]*:/i.test(s) ? s : `https://${s}`);
+    return url.protocol === 'https:' || url.protocol === 'http:' ? url.href : null;
+  } catch { return null; }
+}
+
 function normalizeOsmElement(el) {
   const tags = el.tags || {};
   const name = tags.name || tags['name:en'] || tags['name:zh'] || tags['name:ja'] || null;
@@ -163,7 +177,7 @@ function normalizeOsmElement(el) {
     lon,
     kind,
     addr: tags['addr:full'] || [tags['addr:housenumber'], tags['addr:street']].filter(Boolean).join(' ') || null,
-    website: tags.website || tags['contact:website'] || null,
+    website: safeUrl(tags.website || tags['contact:website']),
     phone: tags.phone || tags['contact:phone'] || null
   };
 }
@@ -207,6 +221,7 @@ window.renderOsmShops = function renderOsmShops() {
 
 window.searchOsmShops = async function searchOsmShops() {
   setOsmRetryVisible(false);
+  lastOsmSearch = { mode: 'geo' };
   setOsmStatus(lang === 'zh' ? '取得定位中…' : 'Getting location…');
   const radius = Math.max(200, Math.min(20000, parseInt(document.getElementById('osmRadius')?.value || '1500', 10) || 1500));
   const keyword = (document.getElementById('osmKeyword')?.value || '').trim();
@@ -218,7 +233,6 @@ window.searchOsmShops = async function searchOsmShops() {
 
   navigator.geolocation.getCurrentPosition(async (pos) => {
     const origin = { lat: pos.coords.latitude, lon: pos.coords.longitude };
-    lastOsmSearch = { mode: 'geo', origin, radius, keyword, place: null };
     await runOverpass(origin, radius, keyword);
   }, () => {
     setOsmStatus(lang === 'zh' ? '未取得定位權限。' : 'Location permission denied.');
@@ -343,12 +357,12 @@ window.searchOsmByPlace = async function searchOsmByPlace(shouldRun, placeOverri
     setOsmRetryVisible(true);
     return;
   }
+  lastOsmSearch = { mode: 'place', place };
   const radius = Math.max(200, Math.min(20000, parseInt(document.getElementById('osmRadius')?.value || '1500', 10) || 1500));
   const keyword = (document.getElementById('osmKeyword')?.value || '').trim();
   setOsmStatus(lang === 'zh' ? '尋找地點中…' : 'Finding place…');
   try {
     const origin = await geocodePlace(place);
-    lastOsmSearch = { mode: 'place', origin, radius, keyword, place };
     await runOverpass(origin, radius, keyword);
   } catch (e) {
     setOsmStatus(lang === 'zh' ? '搵唔到呢個地點（試下輸入更大範圍，例如「Tokyo」）。' : 'Could not find that place (try a broader name like “Tokyo”).');

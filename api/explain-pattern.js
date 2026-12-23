@@ -1,5 +1,6 @@
 // POST /api/explain-pattern
-// Body: { "pattern": "<English knitting/crochet pattern>", "lang": "zh" | "en" }
+// Body: { "pattern": "<English knitting/crochet pattern>", "lang": "zh" | "en", "continued": true? }
+// "continued" means this is a later part of a pattern whose abbreviations were already explained.
 // Streams back plain text (text/plain) while the model writes the explanation.
 //
 // Uses any OpenAI-compatible chat API. Defaults to Groq's free tier
@@ -17,12 +18,16 @@ const MODEL = process.env.LLM_MODEL || DEFAULT_MODEL;
 const REASONING_EFFORT = process.env.LLM_REASONING_EFFORT ?? (MODEL === DEFAULT_MODEL ? 'none' : '');
 
 const MAX_INPUT_CHARS = 4000;
-const MAX_OUTPUT_TOKENS = 1500;
+// About 25 pattern rows. Groq's free tier allows 8K tokens a minute, prompt included,
+// so longer patterns are cut here and the client offers to continue.
+const MAX_OUTPUT_TOKENS = 3000;
 const UPSTREAM_TIMEOUT_MS = 25000;
 
 // Sent in-band if the stream breaks after the first words have already gone out.
 // The client strips it and shows a retry message, keeping the partial answer.
 const STREAM_ERROR_MARK = '\u001eERR';
+// Sent at the end when the model ran out of room before finishing the pattern.
+const STREAM_CUT_MARK = '\u001eCUT';
 
 const FORMAT_RULES = `
 Output format (plain text, no other markdown):
@@ -54,6 +59,9 @@ Section titles: Abbreviations, Line by line, Watch out.
 ${FORMAT_RULES}`,
 };
 
+const CONTINUED_RULE = `
+This is a later part of a longer pattern. The abbreviations were already explained, so skip section 1 and start with section 2.`;
+
 function json(data, status) {
   return new Response(JSON.stringify(data), {
     status,
@@ -80,7 +88,8 @@ function errorFromStatus(status) {
   return { code: 'upstream', status: 502 };
 }
 
-// Reads an OpenAI-style SSE stream and yields only the answer text.
+// Reads an OpenAI-style SSE stream and yields only the answer text,
+// then STREAM_CUT_MARK if the model stopped because it hit MAX_OUTPUT_TOKENS.
 async function* textChunks(body) {
   const reader = body.getReader();
   const decoder = new TextDecoder();
@@ -100,8 +109,9 @@ async function* textChunks(body) {
         let evt;
         try { evt = JSON.parse(data); } catch { continue; }
         if (evt.error) throw new Error(evt.error.message || 'stream error');
-        const text = evt.choices?.[0]?.delta?.content;
-        if (text) yield text;
+        const choice = evt.choices?.[0];
+        if (choice?.delta?.content) yield choice.delta.content;
+        if (choice?.finish_reason === 'length') yield STREAM_CUT_MARK;
       }
     }
   } finally {
@@ -119,6 +129,7 @@ export async function POST(request) {
 
   const pattern = String(payload?.pattern ?? '').trim();
   const lang = payload?.lang === 'en' ? 'en' : 'zh';
+  const continued = payload?.continued === true;
   if (!pattern) return json({ error: 'empty' }, 400);
   if (pattern.length > MAX_INPUT_CHARS) return json({ error: 'too_long', max: MAX_INPUT_CHARS }, 413);
 
@@ -131,7 +142,7 @@ export async function POST(request) {
     max_tokens: MAX_OUTPUT_TOKENS,
     temperature: 0.3,
     messages: [
-      { role: 'system', content: SYSTEM[lang] },
+      { role: 'system', content: SYSTEM[lang] + (continued ? CONTINUED_RULE : '') },
       { role: 'user', content: `<pattern>\n${pattern}\n</pattern>` },
     ],
   };

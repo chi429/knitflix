@@ -118,10 +118,11 @@ function drawGuide(total) {
   // A finished stitch: first the yarn is pulled, then the next stitch can begin.
   if (work.checking && arrived && (!work.pulled || tugging || work.done === work.stitches)) { move = 'tug'; progress = pullShown; }
   if (work.moveName === 'over' && arrived) { move = 'over'; progress = work.progress; }
-  guide.draw(move, progress, !!demo);
+  guide.draw(move, progress);
   drawFeel(arrived);
   if (move === shownMove) return;
   shownMove = move;
+  hush();
   drawChips();
   const at = steps.indexOf(move);
   chips.forEach((c, i) => { c.classList.toggle('on', i === at); c.classList.toggle('past', i < at); });
@@ -348,7 +349,8 @@ function startDemo(all = false) {
   const stitch = work.moves.reduce((sum, m) => sum + DEMO_SECONDS[m] + DEMO_PAUSE, 0);
   demo = { t: 0, wait: all ? 0.1 : DEMO_PAUSE, all, speed: all ? Math.max(4, (stitch * (work.stitches - work.done)) / REST_SECONDS) : 1 };
   beckonLater();
-  if (guide.routes) guide.rest(!demo.all);
+  guide.rest();
+  hush();
   drawCoach();
   wakeUp();
 }
@@ -358,6 +360,7 @@ function stopDemo() {
   demo = null;
   tugging = false;
   guide.rest();
+  hush();
   drawCoach();
   beckonLater();
 }
@@ -389,16 +392,22 @@ function demonstrate(dt) {
   }
 }
 
-/** Nobody is touching the screen: a hand shows where to drag. */
+/** How often each step was made by hand. Once you know a step, its line stays away until you pause. */
+const known = {}, ENOUGH = 3;
+const isKnown = () => known[shownMove] >= ENOUGH;
+const hush = () => is('hushed', !demo && isKnown());
+
+/** Nobody is touching the screen: the bead shows where to drag. */
 let beckonTimer = 0;
-function beckonLater() {
+function beckonLater(wait = isKnown() ? 2500 : 900) {
   clearTimeout(beckonTimer);
   if (demo || looking || holding !== false || screen !== 'knit') return;
   beckonTimer = setTimeout(() => {
-    if (document.body.classList.contains('guided') && Math.abs(shown - work.total) < 1e-6) {
-      guide.beckon(shownMove, shownMove === 'tug' ? 0 : work.progress, still.matches);
-    } else beckonLater();
-  }, ownStitches < 3 ? 900 : 5000);
+    if (!document.body.classList.contains('guided') || Math.abs(shown - work.total) > 1e-6) { beckonLater(); return; }
+    is('hushed', false);
+    const run = guide.beckon(shownMove, shownMove === 'tug' ? 0 : work.progress, still.matches);
+    run?.then((done) => { if (done) beckonLater(6000); });
+  }, wait);
 }
 
 // ── FROM ONE ROW TO THE NEXT ────────────────────────────────────────────────
@@ -464,6 +473,7 @@ function happened(events) {
   if (!events.length) return;
   for (const e of events) {
     if (e.type === 'move') {
+      if (!demo) known[e.move] = (known[e.move] ?? 0) + 1;
       if (e.move === 'in') { sound.tick(1, 0.9); buzz(8); }
       if (e.move === 'pull') sound.tick(1.35, 0.35);
       if (e.move === 'off' || e.move === 'place') { sound.tick(0.82, 1); buzz(14); }
@@ -552,7 +562,7 @@ function move(x, y, now) {
 function letGo() {
   const last = work.checking && work.done === work.stitches && going;
   if (!looking && screen === 'knit') happened(work.settle());
-  if (going === 'tug') save();
+  if (going === 'tug') { known.tug = (known.tug ?? 0) + 1; save(); }
   tugging = false;
   stopped = null;
   going = null;
@@ -589,6 +599,7 @@ area.addEventListener('pointerdown', (e) => {
   stopDemo();
   clearTimeout(beckonTimer);
   guide.rest();
+  hush();
   is('holding', true);
   from = [e.clientX, e.clientY];
   swiped = screen === 'wait' ? 0 : null;
@@ -652,7 +663,7 @@ function resize() {
   const top = $('top').getBoundingClientRect().bottom;
   scene.resize(width, height, (top + (height - top) * 0.5) / height);
   guide.routes = null;
-  guide.rest(!!demo && !demo.all);
+  guide.rest();
   beckonLater();
   // Changing the size wipes the picture: draw it again before the screen shows the gap.
   cancelAnimationFrame(frame);

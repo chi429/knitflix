@@ -161,7 +161,7 @@ A feel test: 12 stitches, knit stitch only, turning at the end of each row. Thre
 - `play/src/paths.js`: where the needles and every loop of yarn are at any instant. Plain maths, no 3D. The stitch being made is kept under tension (`tighten`), so it lies smooth round the needles.
 - `play/src/yarn.js`, `scene.js`: yarn, needles, light and camera. Rows alternate between two colours, the stitch being made has a dark edge, and yarn behind a needle shows through it as dots, so you can tell front from back.
 - `play/src/backdrop.js`: the header's logo, the sky with its sun or moon, and the hills, drawn with the app's `art.js`. The day or night look is the app's own (`look.js`), so both always match.
-- `play/src/guide.js`: the arrow, grab ring and hand drawn on the knitting. Solid line = in front of the needles, dots = behind them. The arrow uses the same movement as the needle or yarn it belongs to.
+- `play/src/guide.js`: the thin line drawn on the knitting, with a bead that runs along it when nobody touches the screen. Solid line = in front of the needles, dots = behind them. It uses the same movement as the needle or yarn it belongs to. After you have made a step three times its line stays away until you pause.
 - `play/src/main.js`: the screens, touch (every step ends with a stop), turning the view and the demonstration stitch (first visit, or the `?` button). `text.js`: every word on the screen. `sound.js`: synthesised sounds.
 - `play/src/store.js`: the piece on the needles (saved after every step) and up to 24 finished pieces, in `localStorage`. Nothing leaves the device.
 - `npm test` checks the rules, that sloppy thumbs still knit, and that drawn yarn never cuts through a needle or jumps.

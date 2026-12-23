@@ -1,6 +1,6 @@
 // Turns a line of samples into woollen yarn: three twisted plies plus loose fibres.
 import * as THREE from 'three';
-import { ROW, BEND } from './paths.js';
+import { ROW, BEND, STRIDE } from './paths.js';
 
 const PLIES = 3, SIDES = 6, RING = SIDES + 1;   // one extra vertex closes the texture seam
 const PLY_OFFSET = 0.09, PLY_RADIUS = 0.108;
@@ -14,6 +14,10 @@ export const fabric = {
   uPlace: { value: new THREE.Vector3(1, 0, 0) },  // side facing us, middle x, y of row 0
   uLevel: { value: new THREE.Vector2() },
 };
+
+/** 1 = everything but the stitch being made is paler, 0 = the whole piece in full colour. */
+const calm = { value: 1 };
+export const setCalm = (v) => { calm.value = v; };
 
 // Same formula as hang() in paths.js.
 const HANG = /* glsl */`
@@ -60,26 +64,30 @@ function fibreTexture() {
   return t;
 }
 
+let fibres, shadow;
 export function yarnMaterials(colour) {
-  const fibres = fibreTexture();
+  fibres ??= fibreTexture();
   const wool = (hung) => {
     const m = new THREE.MeshStandardMaterial({
       color: colour, map: fibres, bumpMap: fibres, bumpScale: 1.6, roughness: 0.95, metalness: 0, vertexColors: true,
     });
     m.onBeforeCompile = (shader) => {
       if (hung) hangShader(shader);
+      shader.uniforms.uCalm = calm;
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute vec2 shade; varying vec2 vShade;')
-        .replace('#include <uv_vertex>', `#include <uv_vertex>\nvShade = vec2(shade.x, shade.y${hung ? ' * uPlace.x' : ''});`);
+        .replace('#include <common>', '#include <common>\nattribute vec3 shade; varying vec3 vShade;')
+        .replace('#include <uv_vertex>', `#include <uv_vertex>\nvShade = vec3(shade.x, shade.y${hung ? ' * uPlace.x' : ''}, shade.z);`);
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec2 vShade;')
+        .replace('#include <common>', '#include <common>\nvarying vec3 vShade; uniform float uCalm;')
         .replace('#include <color_fragment>', `#include <color_fragment>
           float crevice = smoothstep(0.0, 0.75, vShade.x);
           float front = smoothstep(-0.30, 0.16, vShade.y);
-          diffuseColor.rgb *= mix(vec3(0.52, 0.36, 0.46), vec3(1.0), crevice * mix(0.5, 1.0, front));`)
+          diffuseColor.rgb *= mix(vec3(0.52, 0.36, 0.46), vec3(1.0), crevice * mix(mix(0.5, 0.86, clamp(vShade.z, 0.0, 1.0)), 1.0, front));`)
         .replace('#include <opaque_fragment>', `
           float rim = pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 2.2);
           outgoingLight += diffuseColor.rgb * rim * 0.42; // light caught in the fuzz
+          float calm = uCalm * (1.0 - clamp(vShade.z, 0.0, 1.0));
+          outgoingLight = mix(outgoingLight, vec3(0.86, 0.78, 0.93), calm * ${hung ? '0.5' : '0.34'});
           #include <opaque_fragment>`);
     };
     m.customProgramCacheKey = () => `wool-${hung}`;
@@ -91,17 +99,56 @@ export function yarnMaterials(colour) {
     m.customProgramCacheKey = () => `fuzz-${hung}`;
     return m;
   };
-  const shadow = new THREE.MeshDepthMaterial();
-  shadow.onBeforeCompile = hangShader;
-  shadow.customProgramCacheKey = () => 'hung-shadow';
-  return { working: { wool: wool(false), fuzz: fuzz(false) }, finished: { wool: wool(true), fuzz: fuzz(true), shadow } };
+  if (!shadow) {
+    shadow = new THREE.MeshDepthMaterial();
+    shadow.onBeforeCompile = hangShader;
+    shadow.customProgramCacheKey = () => 'hung-shadow';
+  }
+  return {
+    working: { wool: wool(false), fuzz: fuzz(false), edge: edge(colour), hidden: hidden(colour) },
+    finished: { wool: wool(true), fuzz: fuzz(true), shadow },
+  };
+}
+
+const active = (shader, body) => {
+  shader.vertexShader = shader.vertexShader
+    .replace('#include <common>', '#include <common>\nattribute vec3 shade; varying float vActive;')
+    .replace('#include <begin_vertex>', `#include <begin_vertex>\nvActive = clamp(shade.z, 0.0, 1.0);\n${body}`);
+};
+
+/** A dark edge round the stitch being made, so you can see which strand lies on top. */
+function edge(colour) {
+  const m = new THREE.MeshBasicMaterial({ color: new THREE.Color(colour).multiplyScalar(0.13), side: THREE.BackSide });
+  m.onBeforeCompile = (shader) => active(shader, 'transformed += normal * mix(0.008, 0.036, vActive);');
+  m.customProgramCacheKey = () => 'edge';
+  return m;
+}
+
+/** The part of the stitch that runs behind a needle, seen through it. Drawn after the needles, before the yarn. */
+function hidden(colour) {
+  const m = new THREE.MeshBasicMaterial({
+    color: new THREE.Color(colour).multiplyScalar(0.75), depthFunc: THREE.GreaterDepth, depthWrite: false,
+    // each pixel once, however many plies lie behind it
+    stencilWrite: true, stencilRef: 1, stencilFunc: THREE.NotEqualStencilFunc, stencilZPass: THREE.ReplaceStencilOp,
+    blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+    blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
+  });
+  m.onBeforeCompile = (shader) => {
+    active(shader, '');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vActive;')
+      .replace('#include <opaque_fragment>', 'if (vActive < 0.35) discard;\ndiffuseColor.a = 0.5;\n#include <opaque_fragment>');
+  };
+  m.customProgramCacheKey = () => 'hidden';
+  return m;
 }
 
 const hash = (n) => { const s = Math.sin(n * 127.1) * 43758.5453; return s - Math.floor(s); };
 
 export class Yarn extends THREE.Group {
-  constructor(max, { wool, fuzz, shadow }) {
+  constructor(max, { wool, fuzz, shadow, edge, hidden }) {
     super();
+    this.renderOrder = 1; // after the needles
     this.max = max;
     const verts = max * PLIES * RING;
     const attr = (size, count = verts) => new THREE.BufferAttribute(new Float32Array(count * size), size);
@@ -109,7 +156,7 @@ export class Yarn extends THREE.Group {
     g.setAttribute('position', attr(3));
     g.setAttribute('normal', attr(3));
     g.setAttribute('uv', attr(2));
-    g.setAttribute('shade', attr(2));
+    g.setAttribute('shade', attr(3));
     const tint = attr(3);
     const index = new Uint32Array((max - 1) * PLIES * SIDES * 6);
     for (let i = 0, v = 0; i < max; i++) for (let p = 0; p < PLIES; p++) for (let k = 0; k < RING; k++, v++) {
@@ -127,6 +174,15 @@ export class Yarn extends THREE.Group {
     mesh.castShadow = mesh.receiveShadow = true;
     mesh.frustumCulled = false;
     if (shadow) mesh.customDepthMaterial = shadow;
+    mesh.renderOrder = 2;
+    const extra = [hidden, edge].map((material, i) => {
+      if (!material) return null;
+      const m = new THREE.Mesh(g, material);
+      m.renderOrder = i;
+      m.frustumCulled = false;
+      return m;
+    }).filter(Boolean);
+    this.parts = { mesh, extra };
 
     const h = this.hair = new THREE.BufferGeometry();
     const ends = max * HAIRS * 4;
@@ -136,21 +192,30 @@ export class Yarn extends THREE.Group {
     h.setAttribute('color', fade);
     const lines = new THREE.LineSegments(h, fuzz);
     lines.frustumCulled = false;
-    this.add(mesh, lines);
+    this.add(...extra, mesh, lines);
+    this.parts.lines = lines;
   }
 
-  /** samples: x, y, z, depth for each point, evenly spaced along the yarn. */
+  /** Change to yarn of another colour. */
+  wear({ wool, fuzz, edge, hidden }) {
+    const { mesh, lines, extra } = this.parts;
+    mesh.material = wool;
+    lines.material = fuzz;
+    if (extra.length) { extra[0].material = hidden; extra[1].material = edge; }
+  }
+
+  /** samples: x, y, z, depth, focus for each point, evenly spaced along the yarn. */
   update(samples, count) {
     const n = Math.min(count, this.max);
     const { position, normal, uv, shade } = this.surface.attributes;
     const [P, N, U, S, H] = [position.array, normal.array, uv.array, shade.array, this.hair.attributes.position.array];
     let nx = 0, ny = 0, nz = 1, arc = 0, v = 0, h = 0;
     for (let i = 0; i < n; i++) {
-      const o = i * 4, a = Math.max(0, i - 1) * 4, b = Math.min(n - 1, i + 1) * 4;
-      const x = samples[o], y = samples[o + 1], z = samples[o + 2], depth = samples[o + 3];
+      const o = i * STRIDE, a = Math.max(0, i - 1) * STRIDE, b = Math.min(n - 1, i + 1) * STRIDE;
+      const x = samples[o], y = samples[o + 1], z = samples[o + 2], depth = samples[o + 3], focus = samples[o + 4];
       let tx = samples[b] - samples[a], ty = samples[b + 1] - samples[a + 1], tz = samples[b + 2] - samples[a + 2];
       const tl = Math.hypot(tx, ty, tz) || 1; tx /= tl; ty /= tl; tz /= tl;
-      if (i) arc += Math.hypot(x - samples[o - 4], y - samples[o - 3], z - samples[o - 2]);
+      if (i) arc += Math.hypot(x - samples[a], y - samples[a + 1], z - samples[a + 2]);
       // Carry the previous frame along, so the twist never flips.
       const d = nx * tx + ny * ty + nz * tz;
       nx -= tx * d; ny -= ty * d; nz -= tz * d;
@@ -174,7 +239,7 @@ export class Yarn extends THREE.Group {
           P[v * 3 + 2] = z + oz * offset + dz * radius;
           N[v * 3] = dx; N[v * 3 + 1] = dy; N[v * 3 + 2] = dz;
           U[v * 2] = arc * 0.55 + p * 0.37; U[v * 2 + 1] = k / SIDES;
-          S[v * 2] = 0.5 + 0.5 * cf; S[v * 2 + 1] = depth;
+          S[v * 3] = 0.5 + 0.5 * cf; S[v * 3 + 1] = depth; S[v * 3 + 2] = focus;
         }
       }
       for (let k = 0; k < HAIRS; k++) {

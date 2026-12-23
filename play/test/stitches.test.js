@@ -58,20 +58,28 @@ test('a steady rhythm is even, rushing is tight, dawdling is loose, a break is n
   assert.equal(evenness(Array.from({ length: 12 }, (_, i) => ({ size: i % 2 ? 0.86 : 1.14 }))), 'lively');
 });
 
-test('the thumb path is one closed loop', () => {
-  for (let m = 0; m < 4; m++) {
-    const end = PATH[m].points.at(-1), next = PATH[(m + 1) % 4].points[0];
-    assert.ok(Math.hypot(end[0] - next[0], end[1] - next[1]) < 1e-9);
-  }
+test('each move has a clear direction of its own', () => {
+  const way = (m, a, b) => { const p = pathPoint(m, a), q = pathPoint(m, b); return [q.x - p.x, q.y - p.y]; };
+  assert.ok(way(0, 0, 1)[0] < -1, 'in: to the left');
+  assert.ok(way(1, 0, 0.4)[0] < -1 && way(1, 0.6, 1)[0] > 1, 'wrap: left over the back, then right');
+  assert.ok(way(2, 0, 1)[1] > 0.7, 'pull: down');
+  assert.ok(way(3, 0, 1)[0] > 0.6, 'off: to the right');
 });
 
 /** Follow the guide with a wobbly, scaled, tilted thumb. Returns laps per stitch. */
 function follow({ scale = 1, wobble = 0, turn = 0, step = 0.05 }) {
   const k = new Knitting({ stitches: 99 });
   const laps = 8;
-  let prev = [0, 0];
+  // The four moves joined end to end, as one unbroken thumb movement.
+  const joined = [];
+  let at = [0, 0];
   for (let i = 0; i < laps * 160; i++) {
-    const p = pathPoint(Math.floor(i / 40) % 4, (i % 40 + 1) / 40);
+    const m = Math.floor(i / 40) % 4, a = pathPoint(m, (i % 40) / 40), b = pathPoint(m, (i % 40 + 1) / 40);
+    joined.push(at = [at[0] + b.x - a.x, at[1] + b.y - a.y]);
+  }
+  let prev = [0, 0];
+  for (let i = 0; i < joined.length; i++) {
+    const p = { x: joined[i][0], y: joined[i][1] };
     const x = (p.x * Math.cos(turn) - p.y * Math.sin(turn)) * scale + Math.sin(i * 1.7) * wobble;
     const y = (p.x * Math.sin(turn) + p.y * Math.cos(turn)) * scale + Math.cos(i * 2.3) * wobble;
     const dx = x - prev[0], dy = y - prev[1];

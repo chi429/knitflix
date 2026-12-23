@@ -43,6 +43,9 @@ export class Knitting {
     return events;
   }
 
+  /** After a demonstration: the next stitch sets the pace. */
+  forgetPace() { this.pace = null; this.startedAt = null; }
+
   /** Turn the work and start the next row. */
   turn() {
     if (!this.turning) return;

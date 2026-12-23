@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { picture, finishedRow, needleRadius, thread, PARTING, KEYS, ROW } from '../src/paths.js';
+import { picture, finishedRow, needleRadius, thread, PARTING, STRIDE, KEYS, ROW } from '../src/paths.js';
 
 const N = 12;
 const even = (n) => Array.from({ length: n }, () => ({ size: 1 }));
@@ -11,7 +11,7 @@ const STEPS = Array.from({ length: 161 }, (_, i) => i / 40);
 test('every point is a real number', () => {
   for (const done of [0, 1, 5, 11]) for (const u of STEPS) {
     const p = at(done, u);
-    for (const k of [...p.below, ...p.above]) assert.ok(k.length === 4 && k.every(Number.isFinite), `done ${done}, u ${u}`);
+    for (const k of [...p.below, ...p.above]) assert.ok(k.length === 5 && k.every(Number.isFinite), `done ${done}, u ${u}`);
   }
 });
 
@@ -48,14 +48,14 @@ test('turning the work: the back of the right needle becomes the left needle', (
 });
 
 test('the drawn yarn stays outside the needles', () => {
-  const out = new Float32Array(4 * 4000);
+  const out = new Float32Array(STRIDE * 4000);
   let worst = [0];
   for (const done of [0, 4, 11]) for (const u of STEPS) {
     const p = at(done, u), both = [p.needles.left, p.needles.right];
     for (const row of ['below', 'above']) {
       const count = thread(p[row], out, both, PARTING[row]);
       for (let i = 0; i < count; i++) for (const needle of both) {
-        const v = [0, 1, 2].map((c) => needle.tip[c] - out[i * 4 + c]);
+        const v = [0, 1, 2].map((c) => needle.tip[c] - out[i * STRIDE + c]);
         const s = v[0] * needle.dir[0] + v[1] * needle.dir[1] + v[2] * needle.dir[2];
         if (s < 0) continue;
         const depth = needleRadius(s) - Math.hypot(...[0, 1, 2].map((c) => v[c] - needle.dir[c] * s));
@@ -67,15 +67,15 @@ test('the drawn yarn stays outside the needles', () => {
 });
 
 test('the thread is evenly sampled, without kinks', () => {
-  const out = new Float32Array(4 * 4000);
+  const out = new Float32Array(STRIDE * 4000);
   for (const done of [0, 6]) for (const u of STEPS) {
     const p = at(done, u);
     for (const row of ['below', 'above']) {
       const count = thread(p[row], out, [p.needles.left, p.needles.right], PARTING[row]);
       let sharp = 0;
       for (let i = 1; i < count - 1; i++) {
-        const a = [0, 1, 2].map((c) => out[i * 4 + c] - out[i * 4 - 4 + c]);
-        const b = [0, 1, 2].map((c) => out[i * 4 + 4 + c] - out[i * 4 + c]);
+        const a = [0, 1, 2].map((c) => out[i * STRIDE + c] - out[(i - 1) * STRIDE + c]);
+        const b = [0, 1, 2].map((c) => out[(i + 1) * STRIDE + c] - out[i * STRIDE + c]);
         const [la, lb] = [Math.hypot(...a), Math.hypot(...b)];
         assert.ok(la < 0.5, `${row} gap of ${la.toFixed(2)} at sample ${i}, done ${done}, u ${u}`);
         if (la > 0.02 && lb > 0.02 && (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) / (la * lb) < -0.2) sharp++;

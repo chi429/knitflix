@@ -1,33 +1,14 @@
-// The thumb gesture. One stitch is one closed loop on the screen:
-// up-left (in), round anticlockwise (wrap), down (pull through), right (slip off).
-// Units are "guide units"; y points down, like the screen.
+// The thumb gesture. Each move follows the thing being moved on the screen: the tip of
+// the right needle, or the yarn while wrapping. Units are stitch widths; y points down.
+import { handle } from './paths.js';
 
-const deg = Math.PI / 180;
+const STEPS = 28;
 
-function line(from, to, n = 12) {
-  return Array.from({ length: n + 1 }, (_, i) => [
-    from[0] + (to[0] - from[0]) * (i / n),
-    from[1] + (to[1] - from[1]) * (i / n),
-  ]);
-}
-
-/** Anticlockwise arc that starts at `from` heading `a0` and ends heading `a1` (degrees, y up). */
-function arc(from, radius, a0, a1, n = 28) {
-  return Array.from({ length: n + 1 }, (_, i) => {
-    const a = (a0 + (a1 - a0) * (i / n)) * deg;
-    return [
-      from[0] + radius * (Math.sin(a) - Math.sin(a0 * deg)),
-      from[1] + radius * (Math.cos(a) - Math.cos(a0 * deg)),
-    ];
+export const PATH = [0, 1, 2, 3].map((move) => {
+  const points = Array.from({ length: STEPS + 1 }, (_, i) => {
+    const [x, y] = handle(move, i / STEPS);
+    return [x, -y];
   });
-}
-
-const inward = line([0, 0], [-1, -0.9]);
-const wrap = arc(inward.at(-1), 0.5, 135, 360);
-const pull = line(wrap.at(-1), [wrap.at(-1)[0], wrap.at(-1)[1] + 0.62]);
-const off = line(pull.at(-1), [0, 0]);
-
-export const PATH = [inward, wrap, pull, off].map((points) => {
   const at = [0];
   for (let i = 1; i < points.length; i++) {
     at.push(at[i - 1] + Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]));
@@ -41,7 +22,7 @@ export function pathPoint(move, progress) {
   const d = Math.min(Math.max(progress, 0), 1) * length;
   let i = 1;
   while (i < points.length - 1 && at[i] < d) i++;
-  const seg = at[i] - at[i - 1];
+  const seg = at[i] - at[i - 1] || 1;
   const t = (d - at[i - 1]) / seg;
   const [a, b] = [points[i - 1], points[i]];
   return {
@@ -53,7 +34,7 @@ export function pathPoint(move, progress) {
 }
 
 const LOOK_AHEAD = [0, 0.08, 0.16, 0.26]; // cutting a corner still counts
-const FORGIVING = 1.15;
+const EASE = [1.2, 1.9, 1.2, 1.2];         // the wrap is a long way round, so it needs less thumb
 const CATCH_UP = 3;       // how fast a small thumb circle catches up on the curve...
 const CORNER = 7;         // ...and at a corner
 
@@ -71,7 +52,7 @@ export function traceStep(move, progress, dx, dy) {
   };
 
   let step = 0;
-  for (const ahead of LOOK_AHEAD) step = Math.max(step, along(move, progress + ahead) * size * FORGIVING);
+  for (const ahead of LOOK_AHEAD) step = Math.max(step, along(move, progress + ahead) * size * EASE[move]);
 
   // The thumb already points further round the curve: catch up with it.
   if (move === 1) {

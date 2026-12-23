@@ -16,18 +16,22 @@
 </head>
 <body>
 <canvas id="stage" aria-hidden="true"></canvas>
+<svg id="guide" aria-hidden="true"></svg>
 
 <header id="top">
   <a id="back" class="sq" href="/app/" aria-label="返回工具箱"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M5 2h2v1H6v1H5v1h6v2H5v1h1v1h1v1H5V9H4V8H3V7H2V5h1V4h1V3h1z"/></svg></a>
   <div class="where"><h1 id="title">織一針</h1><p id="count" aria-live="polite"></p></div>
+  <div class="tools">
+  <button id="show" class="sq" type="button" aria-label="示範一針"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 2h1V1h4v1h1v3H8v1H7v2H5V5h1V4h1V3H5v1H3zM5 9h2v2H5z"/></svg></button>
   <button id="mute" class="sq" type="button" aria-label="關聲" aria-pressed="false"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M1 4h2V3h1V2h2v8H4V9H3V8H1z"/><path class="waves" d="M8 4h1v4H8zM10 2h1v8h-1z"/></svg></button>
+  </div>
 </header>
 
 <section id="pad">
   <div id="guidePanel">
     <ol id="moves"></ol>
     <p id="hint"></p>
-    <svg id="guide" aria-hidden="true"></svg>
+    <p id="coach"></p>
   </div>
   <div id="rowEnd" aria-live="polite">
     <p id="rowDone"></p>

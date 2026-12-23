@@ -8,6 +8,8 @@
 // Optional: LLM_BASE_URL, LLM_MODEL, LLM_REASONING_EFFORT to switch provider/model,
 // ALLOWED_ORIGINS (comma-separated) to allow extra sites to call this endpoint.
 
+import { termsFor } from './_terms.js';
+
 const DEFAULT_BASE_URL = 'https://api.groq.com/openai/v1';
 const DEFAULT_MODEL = 'qwen/qwen3.8-27b';
 
@@ -37,7 +39,7 @@ Output format (plain text, no other markdown):
 - <note>
 
 Sections, in this order:
-1. Abbreviations: one row per abbreviation that actually appears in the pattern, in the order it first appears. Use the full-width bar ｜ as separator, exactly 3 parts per row.
+1. Abbreviations: one row per abbreviation that actually appears in the pattern, in the order it first appears. Write the abbreviation the way the pattern writes it. Use the full-width bar ｜ as separator, exactly 3 parts per row.
 2. Line by line: copy each pattern line as-is on its own line, then the translation on the next line starting with "→ ".
 3. Watch out: short "- " bullets for things a maker could get wrong (US vs UK crochet terms, stitch counts that change, repeats). Leave this section out if there is nothing worth saying.
 
@@ -50,7 +52,7 @@ Rules:
 
 const SYSTEM = {
   zh: `You help Hong Kong knitters and crocheters read English patterns.
-Write all explanations and translations in Traditional Chinese characters as used in Hong Kong (繁體中文，香港用語). Never use Simplified Chinese characters. A friendly, spoken Cantonese tone is welcome. Keep the English stitch names in brackets where it helps, e.g. 兩針併一針 (k2tog).
+Write all explanations and translations in Traditional Chinese characters as used in Hong Kong (繁體中文，香港用語). Never use Simplified Chinese characters. A friendly, spoken Cantonese tone is welcome. Keep the English stitch names in brackets where it helps, e.g. 右減針 (k2tog).
 Section titles: 縮寫, 逐行解釋, 要留意.
 ${FORMAT_RULES}`,
   en: `You help knitters and crocheters read English patterns written in shorthand.
@@ -61,6 +63,21 @@ ${FORMAT_RULES}`,
 
 const CONTINUED_RULE = `
 This is a later part of a longer pattern. The abbreviations were already explained, so skip section 1 and start with section 2.`;
+
+// The app's words for the stitches in this pattern, so every answer uses the same ones.
+function termRules(pattern, lang) {
+  const terms = termsFor(pattern, lang);
+  if (!terms) return '';
+  if (lang === 'en') return `
+
+Meanings of the abbreviations found in this pattern. Use exactly these:
+${terms}`;
+  return `
+
+Word list for this pattern. Use exactly these Chinese terms everywhere: in the abbreviation rows, the translations and the notes. Never swap in another word for a stitch.
+${terms}
+Name the stitch every time, so different stitches never read the same. Example: "*k2, p2; rep from * to end" → "*織 2 針下針、2 針上針；由 * 開始重複到行尾".`;
+}
 
 function json(data, status) {
   return new Response(JSON.stringify(data), {
@@ -142,7 +159,7 @@ export async function POST(request) {
     max_tokens: MAX_OUTPUT_TOKENS,
     temperature: 0.3,
     messages: [
-      { role: 'system', content: SYSTEM[lang] + (continued ? CONTINUED_RULE : '') },
+      { role: 'system', content: SYSTEM[lang] + termRules(pattern, lang) + (continued ? CONTINUED_RULE : '') },
       { role: 'user', content: `<pattern>\n${pattern}\n</pattern>` },
     ],
   };

@@ -172,6 +172,7 @@ Paste an English knitting or crochet pattern; an AI model explains each abbrevia
 
 - Frontend: `public/assets/js/features/pattern.js`
 - Backend: `api/explain-pattern.js`, a Vercel Function that calls an OpenAI-compatible chat API with `fetch` and streams plain text back. No SDK, no extra dependencies.
+- Words: `api/_terms.js` lists what each abbreviation is called, and only the ones in the pasted pattern are sent to the AI. `npm test` checks that they match the Reference tab, so change both together.
 
 #### Setup (free)
 

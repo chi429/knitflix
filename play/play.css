@@ -114,6 +114,7 @@ body {
 #guidePanel, #rowEnd, #start { visibility: hidden; opacity: 0; transition: opacity 0.25s; }
 [data-screen="knit"] #guidePanel, [data-screen="wait"] #rowEnd, [data-screen="ending"] #rowEnd, [data-screen="piece"] #rowEnd, [data-screen="start"] #start { visibility: visible; opacity: 1; }
 #rowEnd, #start { position: absolute; left: var(--s-4); right: var(--s-4); top: var(--s-4); text-align: center; }
+#start { z-index: 2; } /* above the area for dragging, which covers the whole screen */
 #rowDone { font-size: 22px; font-weight: 900; line-height: 1.35; }
 #rowFeel { font-size: 15px; line-height: 1.5; margin-top: 2px; color: var(--ink2); }
 #next {

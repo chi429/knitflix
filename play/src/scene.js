@@ -1,31 +1,30 @@
 // Draws the needles, the yarn and the finished fabric.
 import * as THREE from 'three';
-import { picture, finishedRow, castOnEdge, interlock, setRow, rowHeight, heightOf, HEIGHT, thread, needles, needleRadius, smooth, refine, LetGo, STRIDE, ROW, TAPER } from './paths.js';
-import { SIZES } from './stitches.js';
+import { picture, finishedRow, castOnEdge, interlock, setRow, rowHeight, heightOf, high, thread, needles, needleRadius, smooth, refine, LetGo, STRIDE, ROW, TAPER } from './paths.js';
+import { SIZES, MOST } from './stitches.js';
+import { outfit, WOODS } from './colour.js';
 import { Yarn, yarnMaterials, dropMaterials, dye, fabric, setCalm, setDots, setLook } from './yarn.js';
 
-// Rows take turns, so the loop you are making never has the colour of the loop it goes through.
-// Terracotta is the app's yarn for rows knitted by day, marigold for rows knitted by night: 日織夜織.
-const COLOURS = ['#c9563a', '#ffb938'];
-// Casting on, both loops are the same yarn; the one you are making is drawn darker until it is on the needle,
-// or paler at night, when dark yarn would be lost against the sky.
-const CASTING = { day: new THREE.Color('#7c2a19'), night: new THREE.Color('#ffb48f') };
-// The same yarns as they come out under the light, for the swatches in the text.
-export const SWATCHES = ['#B1492C', '#F0AE2B'], CASTING_SWATCH = 'var(--casting)';
+// Which colours: see colour.js. Rows take turns, so the loop you are making never has the colour of the loop it goes through.
 export const PHOTO_STYLE = 2; // photos from before this look are taken again when the piece is opened
-const DYES = COLOURS.map((c) => new THREE.Color(c));
-const NEEDLE_LENGTH = Math.max(...SIZES) + 6;
 const CLOSE = [-0.3, 0.1, 4.3];     // middle and width of the close-up
 const CLOSE_BIND = [0.3, 0.0, 4.9]; // binding off happens further to the right
 const lerp = (a, b, t) => a + (b - a) * t;
 const closeFit = (width, aspect) => Math.max(width / aspect, 5); // how much height the close-up shows
 
-// Needles that stand out from both yarns: dark walnut by day, pale blush wood by night.
-const WOODS = {
-  day: { base: '#6b3d2b', dark: '40,18,10', light: '214,150,112' },
-  night: { base: '#e6b0a1', dark: '150,84,70', light: '255,232,222' },
+// Needles that stand out from both yarns: dark walnut by day and pale blush wood by night, unless the yarn is too much like that.
+// `grain`: how much of it you see. The last three are painted metal.
+const GRAIN = {
+  walnut: { dark: '40,18,10', light: '214,150,112', grain: 1 },
+  blush: { dark: '150,84,70', light: '255,232,222', grain: 1 },
+  bamboo: { dark: '140,96,30', light: '255,236,180', grain: 1 },
+  steel: { dark: '60,78,92', light: '240,248,255', grain: 0.5 },
+  teal: { dark: '10,40,40', light: '150,214,206', grain: 0.5 },
+  ink: { dark: '14,20,40', light: '160,180,220', grain: 0.5 },
 };
-function woodTexture({ base, dark, light }) {
+const isDark = (wood) => ['walnut', 'teal', 'ink'].includes(wood);
+function woodTexture(wood) {
+  const base = WOODS[wood], { dark, light, grain } = GRAIN[wood];
   const c = document.createElement('canvas');
   c.width = 64; c.height = 512;
   const g = c.getContext('2d');
@@ -33,7 +32,7 @@ function woodTexture({ base, dark, light }) {
   g.fillRect(0, 0, 64, 512);
   for (let i = 0; i < 260; i++) {
     const a = Math.abs(Math.sin(i * 91.7)), b = Math.abs(Math.sin(i * 37.3)), d = Math.abs(Math.sin(i * 12.9));
-    g.fillStyle = d > 0.45 ? `rgba(${dark},${0.05 + b * 0.14})` : `rgba(${light},${0.06 + b * 0.14})`;
+    g.fillStyle = d > 0.45 ? `rgba(${dark},${(0.05 + b * 0.14) * grain})` : `rgba(${light},${(0.06 + b * 0.14) * grain})`;
     g.fillRect(a * 64, b * 512 - 120, 0.6 + d * 1.6, 90 + a * 300);
   }
   const t = new THREE.CanvasTexture(c);
@@ -43,12 +42,15 @@ function woodTexture({ base, dark, light }) {
   return t;
 }
 
-function needleMesh(material) {
+function needleShape(length) {
   const profile = [new THREE.Vector2(0, 0)];
-  for (const s of [0.008, 0.02, 0.04, 0.07, 0.12, 0.2, 0.32, 0.46, 0.62, 0.8, 1, TAPER, 2, 5, 10, 15, 20, NEEDLE_LENGTH]) {
+  for (const s of [0.008, 0.02, 0.04, 0.07, 0.12, 0.2, 0.32, 0.46, 0.62, 0.8, 1, TAPER, 2, 5, 10, 15, 20, length]) {
     profile.push(new THREE.Vector2(needleRadius(s), -s));
   }
-  const mesh = new THREE.Mesh(new THREE.LatheGeometry(profile.reverse(), 28), material);
+  return new THREE.LatheGeometry(profile.reverse(), 28);
+}
+function needleMesh(material) {
+  const mesh = new THREE.Mesh(new THREE.BufferGeometry(), material);
   mesh.castShadow = mesh.receiveShadow = true;
   mesh.frustumCulled = false;
   return mesh;
@@ -69,6 +71,7 @@ function hookMesh() {
     hook.add(m);
   }
   hook.visible = false;
+  hook.plastic = plastic;
   return hook;
 }
 function placeHook(hook, held) {
@@ -81,9 +84,9 @@ function placeHook(hook, held) {
 
 const UP = new THREE.Vector3(0, 1, 0);
 /** `out` = how far it is drawn back, along its own direction. */
-function placeNeedle(mesh, { tip, dir }, out = 0) {
+function placeNeedle(mesh, { tip, dir }, out, length) {
   mesh.position.set(tip[0] - dir[0] * out, tip[1] - dir[1] * out, tip[2] - dir[2] * out);
-  mesh.visible = out < NEEDLE_LENGTH;
+  mesh.visible = out < length;
   mesh.quaternion.setFromUnitVectors(UP, new THREE.Vector3(...dir));
 }
 
@@ -118,20 +121,19 @@ export class Scene {
     this.pivot.add(this.work);
     this.scene.add(this.pivot);
 
-    this.woods = { day: woodTexture(WOODS.day), night: woodTexture(WOODS.night) };
-    this.wood = new THREE.MeshPhysicalMaterial({ map: this.woods.day, roughness: 0.42, clearcoat: 0.35, clearcoatRoughness: 0.4 });
+    this.woods = {}; // a picture of each, made when it is needed
+    this.wood = new THREE.MeshPhysicalMaterial({ roughness: 0.42, clearcoat: 0.35, clearcoatRoughness: 0.4 });
     this.free = needleMesh(this.wood);    // left needle; empty while the work turns
     this.holding = needleMesh(this.wood); // right needle
     this.scene.add(this.free);
     this.hook = hookMesh();
     this.work.add(this.holding, this.hook);
 
-    this.max = Math.ceil(Math.max(...SIZES) * 58 + 340);
-    this.buffer = new Float32Array(this.max * STRIDE);
-    this.finer = new Float32Array(this.max * STRIDE);
     this.letGo = { below: new LetGo(), above: new LetGo() };
     this.rows = [];
-    this.useYarn('merino');
+    this.chosen = null; // the colours you chose; null = those of the app
+    this.dress('day');
+    this.useYarn('merino', SIZES[0]);
     this.pull = 0; // 0 = close to the stitch, 1 = the whole piece
     this.binding = 0; // 1 = the close-up for binding off
     this.lower = 0; // how far down the close-up looks, to follow a dropped stitch
@@ -139,22 +141,39 @@ export class Scene {
     this.flip = 0; // 1 = a finished piece is turned over, to show its front
   }
 
-  /** 'day' or 'night': the needles, and what the yarn that is not being worked fades into. */
-  dress(look) {
-    this.wood.map = this.woods[look];
-    this.casting = CASTING[look];
-    setLook(look);
+  /** 'day' or 'night', and the colours chosen for the yarn: everything takes its colour from those. */
+  dress(look = this.look, chosen = this.chosen) {
+    Object.assign(this, { look, chosen });
+    const { yarns, quiet, casting, wood, hook } = outfit(chosen, look);
+    this.wood.map = this.woods[wood] ??= woodTexture(wood);
+    this.wood.needsUpdate = true;
+    this.hook.plastic.color.set(hook);
+    this.casting = new THREE.Color(casting);
+    this.dyed = yarns.map((c) => new THREE.Color(c));
+    this.quiet = quiet.map((c) => new THREE.Color(c));
+    setLook(look, isDark(wood));
+    this.materials?.forEach((set, i) => dye(set, this.dyed[i], this.quiet[i])); // what lies there already is dyed over
   }
 
   /** Take another fibre from the basket: everything made of yarn is drawn anew. */
-  useYarn(fibre) {
-    if (fibre === this.fibre) return;
+  useYarn(fibre, stitches) {
+    const room = stitches > SIZES.at(-1) ? MOST : SIZES.at(-1); // a wide piece needs more of everything, and that is slower on a phone
+    if (fibre === this.fibre && room === this.room) return;
+    if (room !== this.room) {
+      this.room = room;
+      this.needle = room + 6; // how long it is
+      for (const mesh of [this.free, this.holding]) { mesh.geometry.dispose(); mesh.geometry = needleShape(this.needle); }
+      this.max = Math.ceil(room * 58 + 340);
+      this.buffer = new Float32Array(this.max * STRIDE);
+      this.finer = new Float32Array(this.max * STRIDE);
+    }
     this.fibre = fibre;
     (this.worn ??= []).push(...(this.sets ?? []));
     for (const yarn of [this.below, this.above, ...this.rows]) if (yarn) { this.work.remove(yarn); yarn.dispose(); }
     this.rows = [];
-    this.sets = COLOURS.map((c) => yarnMaterials(c, fibre));
+    this.sets = this.dyed.map((c) => yarnMaterials(c, fibre));
     this.materials = this.sets.map((s) => s.finished);
+    this.sets.forEach(({ finished }, i) => dye(finished, this.dyed[i], this.quiet[i]));
     const [below, above] = this.sets.map((s) => s.working);
     this.below = new Yarn(this.max, below, 10);
     this.above = new Yarn(this.max, above, 10);
@@ -165,7 +184,7 @@ export class Scene {
   /** A new piece, or one that was knitted before. `rows` = the rows below the one on the needle, `top` = that one. `parts`: its fabrics, see rowIn() in stitches.js. */
   reset(stitches, rows = [], top = [], parts = [[1, 'garter']], fibre = 'merino') {
     this.stitches = stitches;
-    this.useYarn(fibre);
+    this.useYarn(fibre, stitches);
     this.parts = parts;
     setRow(parts, rows.length + 1, stitches);
     for (const row of this.rows) { this.work.remove(row); row.dispose(); }
@@ -250,15 +269,16 @@ export class Scene {
 
     this.pivot.rotation.y = angle + Math.PI * this.flip;
     (cast ? this.work : this.scene).add(this.free);
-    placeNeedle(this.holding, p.needles.right, NEEDLE_LENGTH * smooth(0.08, 0.5, ending));
+    placeNeedle(this.holding, p.needles.right, this.needle * smooth(0.08, 0.5, ending), this.needle);
     placeHook(this.hook, p.hook);
-    if (turn.t > 0.55) placeNeedle(this.free, needles(0, 1).right, -9 * (1 - smooth(0.55, 1, turn.t)));
-    else placeNeedle(this.free, p.needles.left, 11 * smooth(0, 0.45, turn.t) + NEEDLE_LENGTH * smooth(0, 0.3, ending));
+    if (turn.t > 0.55) placeNeedle(this.free, needles(0, 1).right, -9 * (1 - smooth(0.55, 1, turn.t)), this.needle);
+    else placeNeedle(this.free, p.needles.left, 11 * smooth(0, 0.45, turn.t) + this.needle * smooth(0, 0.3, ending), this.needle);
 
-    const mine = DYES[state.row % 2], other = DYES[(state.row + 1) % 2];
+    const mine = this.dyed[state.row % 2], other = this.dyed[(state.row + 1) % 2];
     const making = cast ? smooth(0.1, 0.7, u) * (1 - smooth(3.4, 3.95, u)) : 0;
-    dye(this.dyes.below, cast ? DYES[0] : other);
-    dye(this.dyes.above, cast ? new THREE.Color().lerpColors(DYES[0], this.casting, making) : new THREE.Color().lerpColors(other, mine, state.fresh ?? 1));
+    const [rest, next] = [(state.row + 1) % 2, state.row % 2].map((i) => this.quiet[cast ? 0 : i]);
+    dye(this.dyes.below, cast ? this.dyed[0] : other, rest);
+    dye(this.dyes.above, cast ? new THREE.Color().lerpColors(this.dyed[0], this.casting, making) : new THREE.Color().lerpColors(other, mine, state.fresh ?? 1), next);
     setCalm(1 - this.pull);
 
     const both = ending > 0.05 ? [] : [p.needles.left, p.needles.right];
@@ -346,7 +366,7 @@ export class Scene {
       cam.updateProjectionMatrix();
     }
     // Rows far below the screen cost nothing. rows[0] is the cast-on edge.
-    const visible = Math.ceil((fit * 0.75 + this.lower) / Math.min(...this.parts.map(([, name]) => HEIGHT[name]))) + 2;
+    const visible = Math.ceil((fit * 0.75 + this.lower) / Math.min(...this.parts.map(([, name]) => high(name)))) + 2;
     this.rows.forEach((row, i) => { row.visible = this.rows.length - Math.max(1, i) < visible; row.outline.visible = far < 0.99; });
   }
 }

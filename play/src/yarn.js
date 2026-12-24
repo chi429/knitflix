@@ -21,19 +21,19 @@ const LINE = 0.01; // how thick the outline of quiet yarn is; from far away ther
 export const setCalm = (v) => { calm.value = v; line.value = LINE * v; };
 
 /**
- * Quiet yarn goes towards `pale`, in one of two ways. `dye`: it is a paler yarn, and the light falls on it as on any other, so it
+ * Quiet yarn goes towards a paler or darker colour of its own (`quiet` in colour.js), in one of two ways. `dye`: it is a paler yarn, and the light falls on it as on any other, so it
  * still looks round. `fade`: the finished picture is mixed with that colour, light and shadow too. That is right at night, when it
  * sinks into the dark; by day it would turn into a ghost that you can see the sky through.
- * `through`: how yarn behind a needle shows through it: lighter on dark wood, darker on pale wood.
  */
-const LOOKS = { day: { pale: '#f3e2c8', dye: 0.35, fade: 0, through: [0.12, 1] }, night: { pale: '#41281f', dye: 0, fade: 1.5, through: [0, 0.55] } };
-const pale = { value: new THREE.Color(LOOKS.day.pale) }, paler = { value: LOOKS.day.dye }, fade = { value: LOOKS.day.fade };
-let through = LOOKS.day.through;
-export function setLook(look) {
-  pale.value.set(LOOKS[look].pale);
+const LOOKS = { day: { dye: 0.35, fade: 0 }, night: { dye: 0, fade: 1.5 } };
+const paler = { value: LOOKS.day.dye }, fade = { value: LOOKS.day.fade };
+/** How yarn behind a needle shows through it: lighter on dark wood, darker on pale wood. */
+const THROUGH = { dark: [0.12, 1], pale: [0, 0.55] };
+let through = THROUGH.dark;
+export function setLook(look, onDark = look === 'day') {
   paler.value = LOOKS[look].dye;
   fade.value = LOOKS[look].fade;
-  through = LOOKS[look].through;
+  through = onDark ? THROUGH.dark : THROUGH.pale;
 }
 
 // Same formula as hang() in paths.js.
@@ -114,8 +114,9 @@ const WHITE = new THREE.Color('#ffffff');
 /** The colour that a dye gives on this fibre. */
 const onFibre = (fibre, colour) => { const [tint, much] = YARNS[fibre].tint; return new THREE.Color(colour).lerp(new THREE.Color(tint), much); };
 
-/** Dye yarn that is being worked with. `colour` is a THREE.Color. */
-export function dye({ fibre, wool, fuzz, cloud, edge, hidden }, colour) {
+/** Dye yarn that is being worked with. `colour` is a THREE.Color, and so is `quiet`: what it goes towards when it rests. */
+export function dye({ fibre, wool, fuzz, cloud, edge, hidden, pale }, colour, quiet) {
+  if (quiet) pale.value.copy(quiet);
   const { hair, halo } = YARNS[fibre];
   wool.color.copy(onFibre(fibre, colour));
   fuzz?.color.copy(wool.color).lerp(WHITE, hair.pale);
@@ -127,14 +128,14 @@ export function dye({ fibre, wool, fuzz, cloud, edge, hidden }, colour) {
 let shadow;
 /** Everything one colour of yarn needs: `working` while it is on the needles, `finished` for the rows below. */
 export function yarnMaterials(colour, fibre) {
-  const look = YARNS[fibre], grain = grainOf(fibre);
+  const look = YARNS[fibre], grain = grainOf(fibre), pales = [0, 1].map(() => ({ value: new THREE.Color('#f3e2c8') })); // of the yarn on the needles, and of the rows below
   const wool = (hung) => {
     const m = new THREE.MeshStandardMaterial({
       map: grain, bumpMap: grain, bumpScale: look.bump, roughness: look.rough, metalness: 0, vertexColors: true,
     });
     m.onBeforeCompile = (shader) => {
       if (hung) hangShader(shader);
-      Object.assign(shader.uniforms, { uCalm: calm, uPale: pale, uDye: paler, uFade: fade, uRim: { value: look.rim }, uCrevice: { value: look.crevice } });
+      Object.assign(shader.uniforms, { uCalm: calm, uPale: pales[+hung], uDye: paler, uFade: fade, uRim: { value: look.rim }, uCrevice: { value: look.crevice } });
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nattribute vec3 shade; varying vec3 vShade;')
         .replace('#include <uv_vertex>', `#include <uv_vertex>\nvShade = vec3(shade.x, shade.y${hung ? ' * uPlace.x' : ''}, shade.z);`);
@@ -161,7 +162,7 @@ export function yarnMaterials(colour, fibre) {
     const m = new THREE.LineBasicMaterial({ transparent: true, depthWrite: false, opacity: look.hair.alpha });
     m.onBeforeCompile = (shader) => {
       if (hung) hangShader(shader);
-      Object.assign(shader.uniforms, { uCalm: calm, uPale: pale, uDye: paler, uFade: fade });
+      Object.assign(shader.uniforms, { uCalm: calm, uPale: pales[+hung], uDye: paler, uFade: fade });
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nattribute vec4 wisp; varying vec4 vWisp;')
         .replace('#include <project_vertex>', '#include <project_vertex>\nvWisp = wisp;');
@@ -182,7 +183,7 @@ export function yarnMaterials(colour, fibre) {
     const m = new THREE.MeshLambertMaterial({ map: fluff, transparent: true, depthWrite: false, opacity: look.halo.alpha });
     m.onBeforeCompile = (shader) => {
       if (hung) hangShader(shader);
-      Object.assign(shader.uniforms, { uCalm: calm, uPale: pale, uDye: paler, uFade: fade, uSoft: { value: look.halo.soft } });
+      Object.assign(shader.uniforms, { uCalm: calm, uPale: pales[+hung], uDye: paler, uFade: fade, uSoft: { value: look.halo.soft } });
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nattribute float glow; varying float vGlow; varying vec3 vN, vV;')
         .replace('#include <project_vertex>', '#include <project_vertex>\nvGlow = glow; vN = transformedNormal; vV = -mvPosition.xyz;');
@@ -204,8 +205,8 @@ export function yarnMaterials(colour, fibre) {
     shadow.onBeforeCompile = (shader) => hangShader(shader);
     shadow.customProgramCacheKey = () => 'hung-shadow';
   }
-  const working = { fibre, wool: wool(false), fuzz: fuzz(false), cloud: cloud(false), edge: edge(colour), hidden: hidden(colour) };
-  const finished = { fibre, wool: wool(true), fuzz: fuzz(true), cloud: cloud(true), edge: edge(colour, true), shadow };
+  const working = { fibre, pale: pales[0], wool: wool(false), fuzz: fuzz(false), cloud: cloud(false), edge: edge(colour), hidden: hidden(colour) };
+  const finished = { fibre, pale: pales[1], wool: wool(true), fuzz: fuzz(true), cloud: cloud(true), edge: edge(colour, true), shadow };
   for (const set of [working, finished]) dye(set, new THREE.Color(colour));
   return { working, finished };
 }

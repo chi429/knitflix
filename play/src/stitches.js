@@ -26,6 +26,9 @@
 //
 // A piece does not have to be the same fabric all the way up: from any row on it can be another one, see change().
 
+import { areColours } from './colour.js';
+import { fabricOf, isChart, WIDEST } from './own.js';
+
 export const MOVES = {
   cast: ['in', 'wrap', 'pull', 'place'],
   knit: ['in', 'wrap', 'pull', 'off'],
@@ -63,6 +66,13 @@ export const FABRICS = {
     return hole(c - first) ? 'yo' : hole(c - first + 1) ? 'two' : undefined;
   } },
 };
+/** A chart of your own becomes a fabric like the others, under its id. `named`: it may have got another name. */
+export function learn(chart, named = false) {
+  FABRICS[chart.id] ??= fabricOf(chart);
+  if (named) FABRICS[chart.id].own = chart;
+  return chart.id;
+}
+const isOwn = (name) => !!FABRICS[name]?.own;
 /** Is stitch number `i` of a row to be purled? Rows go back and forth: the even ones are knitted from the back, where every stitch looks the other way round. */
 export function purlAt(fabric, row, i, stitches) {
   const { at } = FABRICS[fabric];
@@ -82,6 +92,7 @@ export function rowIn(parts, r) {
 export const FIBRES = ['merino', 'cashmere', 'cotton', 'linen', 'alpaca', 'mohair', 'acrylic', 'angora'];
 const MENDING = ['hook', 'lift']; // picking up a dropped stitch: one 'hook' for each rung, then back on the needle
 export const SIZES = [8, 12, 16, 20]; // how many stitches a piece can have
+export const MOST = WIDEST; // and at most, for a chart of your own
 
 export const LOOSE = 1.3;  // size of a loop that has just come off the needle; 1 = just right
 export const TIGHT = 0.8;  // pulled as far as it goes
@@ -106,10 +117,11 @@ const STITCH = /^(\d(?:\.\d+)?)([tdgo]?)([/+]?)(p?)$/;
 const isStitch = (s) => (typeof s === 'string' ? STITCH.test(s) && isStitch(parseFloat(s)) : typeof s === 'number' && s >= 0.5 && s <= 2);
 
 export class Knitting {
-  constructor({ stitches = 12, phase = 'cast', fabric = 'garter', fibre = 'merino' } = {}) {
+  constructor({ stitches = 12, phase = 'cast', fabric = 'garter', fibre = 'merino', colours = null } = {}) {
     this.stitches = stitches;
     this.parts = [[1, fabric]]; // see rowIn(). The last one may still have to begin
     this.fibre = fibre;
+    this.colours = colours; // { main, second }, or null for those of the app: see colour.js
     this.phase = phase;
     this.row = 1;          // the row being knitted; row 0 is the cast-on
     this.done = 0;         // stitches finished in this row
@@ -475,6 +487,8 @@ export class Knitting {
       v: 1, stitches, phase, row, done, move, checking, waiting, pulled: Math.round(pulled * 100) / 100,
       ...(this.parts.length > 1 ? { parts: this.parts.map((part) => [...part]), front: this.front } : this.fabric !== 'garter' && { fabric: this.fabric, front: this.front }),
       ...(this.fibre !== 'merino' && { fibre: this.fibre }),
+      ...(this.colours && { colours: this.colours }),
+      ...(this.fabrics.some(isOwn) && { own: this.fabrics.filter(isOwn).map((name) => FABRICS[name].own) }), // so it can always be read again
       ...(move > 1 && !again && (this.wrong || this.wraps > 1) ? { wraps: this.wraps, wrong: this.wrong } : {}),
       finished: this.finished.map(pack), current: pack(this.current),
     };
@@ -483,15 +497,17 @@ export class Knitting {
   /** Returns null when the saved data cannot be a piece of knitting. */
   static load(data) {
     try {
-      const { v, stitches, phase, row, done, move, finished, current, fabric = 'garter', parts = [[1, fabric]], fibre = 'merino' } = data;
+      const { v, stitches, phase, row, done, move, finished, current, fabric = 'garter', parts = [[1, fabric]], fibre = 'merino', colours = null, own = [] } = data;
+      if (!Array.isArray(own) || !own.every(isChart)) return null;
+      own.forEach(learn);
       const whole = (n, lo, hi) => Number.isInteger(n) && n >= lo && n <= hi;
       const sizes = (list, n) => Array.isArray(list) && list.length === n && list.every(isStitch);
-      if (v !== 1 || !whole(stitches, 2, 40) || !['cast', 'knit', 'bind', 'ends', 'done'].includes(phase) || !arePlanned(parts) || !FIBRES.includes(fibre)) return null;
+      if (v !== 1 || !whole(stitches, 2, MOST) || !['cast', 'knit', 'bind', 'ends', 'done'].includes(phase) || !arePlanned(parts) || !FIBRES.includes(fibre) || (colours && !areColours(colours))) return null;
       const rows = { cast: 0, done: row + 1 }[phase] ?? row;
       if (!whole(row, 1, 5000) || !whole(done, 0, stitches) || finished.length !== rows || !finished.every((r) => sizes(r, stitches))) return null;
       if (!whole(move, 0, 4) || !sizes(current, move === 4 ? done + 1 : done)) return null;
       if (phase === 'cast' && done === 0) return null;
-      const k = new Knitting({ stitches, phase, fibre });
+      const k = new Knitting({ stitches, phase, fibre, colours });
       Object.assign(k, {
         parts: parts.map((part) => [...part]), row, done, move, pulled: clamp(+data.pulled || 0, 0, 1), checking: !!data.checking, waiting: !!data.waiting,
         finished: finished.map(unpack), current: unpack(current),
@@ -510,9 +526,9 @@ export class Knitting {
   }
 }
 
-/** A small finished piece, to see what a yarn looks like in a fabric. Knitted from the front, so an even number of rows. */
-export function swatch(fabric, fibre, stitches = 8) {
-  const k = new Knitting({ stitches, phase: 'done', fabric, fibre }), rows = fabric === 'garter' ? 12 : 10;
+/** A small finished piece, to see what a yarn looks like in a fabric. Knitted from the front, so an even number of rows. Of a chart of your own you see all of it, or a good part. */
+export function swatch(fabric, fibre, colours = null, stitches = 8) {
+  const k = new Knitting({ stitches, phase: 'done', fabric, fibre, colours }), tall = FABRICS[fabric].own ? 2 * Math.ceil(FABRICS[fabric].rows / 2) : 0, rows = fabric === 'garter' ? 12 : Math.min(48, Math.max(10, tall));
   k.finished = Array.from({ length: rows + 2 }, (_, r) => Array.from({ length: stitches }, (_, i) => ({
     size: 1 + 0.05 * Math.sin(r * 7.3 + i * 4.1), // by hand, so not all the same
     ...(r > 0 && r <= rows && howAt(fabric, r, i, stitches) && { how: howAt(fabric, r, i, stitches) }),

@@ -32,12 +32,14 @@ const DEG = Math.PI / 180;
 
 /** How high a row is. Ridges draw the rows together. A fabric with columns of knit stitches has taller ones. */
 export const HEIGHT = { garter: 0.54, stockinette: 0.7, rib: 0.7, moss: 0.6, doubleMoss: 0.65, blocks: 0.68, diamond: 0.7, heart: 0.7, lace: 0.7 };
+/** A chart of your own says it itself. */
+export const high = (name) => HEIGHT[name] ?? FABRICS[name].high;
 /** Half the height of a finished loop: it reaches into the row above it, which is so high. */
 const loopIn = (row) => row - 0.12;
 /** How high is row `r` of a piece of `n` stitches? `parts`: see rowIn(). Where one fabric follows another, that depends on how many stitches look like the one they were made in. */
 export function rowHeight(parts, r, n) {
   const [fabric, own] = rowIn(parts, r), [under, ownUnder] = rowIn(parts, r - 1);
-  if (r < 2 || fabric === under) return HEIGHT[fabric];
+  if (r < 2 || fabric === under) return high(fabric);
   let same = 0;
   for (let c = 0; c < n; c++) if (FABRICS[fabric].at(own, c, n) === FABRICS[under].at(ownUnder, c, n)) same++;
   return HEIGHT.garter + (HEIGHT.stockinette - HEIGHT.garter) * (same / n);
@@ -45,7 +47,7 @@ export function rowHeight(parts, r, n) {
 /** And how far are its feet above those of the cast-on? */
 export const heightOf = (parts, r, n) => parts.reduce((sum, [from, fabric], i) => {
   const rows = Math.min(r + 1, parts[i + 1]?.[0] ?? Infinity) - from; // so many of them are in this part
-  return rows > 0 ? sum + rowHeight(parts, from, n) + (rows - 1) * HEIGHT[fabric] : sum;
+  return rows > 0 ? sum + rowHeight(parts, from, n) + (rows - 1) * high(fabric) : sum;
 }, 0);
 
 let heights = () => HEIGHT.garter; // how high is the row that is so many rows below the one being knitted?

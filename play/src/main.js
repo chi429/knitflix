@@ -77,6 +77,7 @@ function show(k, on) {
   way = { stitch: k.done, wrong: k.wrong, extra: k.wraps > 1 ? 1 : 0 };
   frontShown = k.front && !k.waiting ? 1 : 0;
   brought = null;
+  praised = yourTurn = null; // what the last piece was told
   slipShown = 0;
   falling = fixing = hooking = lit = null;
   ending = phase === 'done' ? 1 : 0;
@@ -1184,6 +1185,7 @@ const saved = store.loadWork();
 if (saved && ['1', '2'].includes(store.get(LESSON))) lesson = { practised: store.get(LESSON) === '2' };
 if (saved) show(saved, lesson && isNew(saved) ? 'card' : undefined); else toStart();
 lessonSoon();
+helpSoon();
 if (scene && work.waiting) scene.pull = 1;
 resize();
 

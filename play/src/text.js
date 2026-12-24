@@ -91,7 +91,7 @@ export const TEXT = {
     lastLoop: '剩返最後一個線圈', lastNote: '將線尾穿過佢拉緊，就唔會甩線', cut: '剪線收尾', ending: '將線尾穿過最後一個線圈',
     finished: '織好喇！', kept: '已經放入作品櫃，拖動可以轉嚟睇', notKept: '呢部機儲存唔到，記得影低佢', another: '再織一件',
     madeOn: (d) => `${d.getMonth() + 1} 月 ${d.getDate()} 日織好`, backToStart: '返回', remove: '刪除', sureRemove: '真係刪除？',
-    undo: '拆晒重來', sureUndo: '真係拆？',
+    restart: '重新開始', carryOn: '繼續織', otherFabric: '換花樣', otherSize: '換針數', sureNew: '拆咗舊嗰件？',
     failed: '呢部機開唔到 3D 畫面。試下更新瀏覽器，或者用另一部手機。',
   },
   en: {
@@ -182,7 +182,7 @@ export const TEXT = {
     lastLoop: 'One loop left', lastNote: 'Draw the end through it, and it can never unravel', cut: 'Cut the yarn', ending: 'Drawing the end through',
     finished: 'Finished!', kept: 'It is on your shelf. Drag to look around it', notKept: "This device can't keep it, so take a screenshot", another: 'Knit another',
     madeOn: (d) => `Finished ${d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`, backToStart: 'Back', remove: 'Delete', sureRemove: 'Really delete?',
-    undo: 'Unravel it', sureUndo: 'Really unravel?',
+    restart: 'Restart', carryOn: 'Keep knitting', otherFabric: 'Other fabric', otherSize: 'Other size', sureNew: 'Unravel the old one?',
     failed: "This device can't show the 3D view. Try updating your browser, or another phone.",
   },
 };

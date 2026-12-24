@@ -29,6 +29,7 @@ let work = null;         // the piece on the needles, or the finished one being 
 let screen = 'start';    // start | yarn (choosing one) | knit | wait (between rows) | card (the lesson says something) | piece
 let lesson = null;       // { practised } while a piece is knitted as the lesson; practised = has picked up a dropped stitch
 let viewing = null;      // the finished piece on screen: { id, made, data, photo }
+let aside = null;        // { work, lesson } the piece that was on the needles, while you look for something else to knit
 let shown = 0;           // what is drawn; follows work.total smoothly
 let turning = null;      // 0..1 while the work is being turned
 let turnTo = 'knit';     // what comes after the turn: another row, or binding off
@@ -61,7 +62,7 @@ try {
   document.body.classList.add('no-3d');
 }
 
-const save = () => { if (work && work.phase !== 'done') store.saveWork(work); };
+const save = () => { if (work && work.phase !== 'done' && screen !== 'start') store.saveWork(work); }; // on the first screen it is not a piece yet
 
 /** Put a piece on the screen: a new one, the one from last time, or a finished one. */
 function show(k, on) {
@@ -96,6 +97,7 @@ function go(next) {
   if (next === 'start') drawStart();
   if (next === 'yarn') drawYarn();
   if (next === 'wait' || next === 'card' || next === 'piece') drawPanel();
+  drawRestart();
   drawCount();
   beckonLater();
   wakeUp();
@@ -349,7 +351,6 @@ function drawPanel() {
   $('rowFeel').textContent = note;
   mainAction = arm($('mainBtn'), main);
   sideAction = arm($('sideBtn'), side);
-  arm($('undo'), phase === 'done' || ending ? null : [t.undo, () => { store.dropWork(); toStart(); }, t.sureUndo]);
 }
 
 const likeChart = (k) => k.chart && k.finished.every((_, r) => !k.misreads(r).length);
@@ -378,6 +379,43 @@ function toStart() {
   show(new Knitting({ fibre: lastYarn() }), 'start');
 }
 
+// ── STARTING OVER ───────────────────────────────────────────────────────────
+
+/**
+ * At any moment: another yarn, or the same one again. The piece on the needles is only put aside. It stays there,
+ * also when the page is closed, until a new one is cast on.
+ */
+function startOver() {
+  save();
+  aside = { work: Knitting.load(work.save()) ?? work, lesson }; // as after opening the page again: a move that was half done starts again
+  picked = { size: work.stitches, charts: !!FABRICS[work.fabric].chart, fabric: work.fabric };
+  if (!lesson) { show(swatch(work.fabric, work.fibre), 'yarn'); return; }
+  lesson = null; // to the first screen: there the lesson can begin again, or something of your own
+  toStart();
+}
+/** Back to the piece that was put aside. */
+function carryOn() {
+  const { work: k } = aside;
+  ({ lesson } = aside);
+  aside = viewing = null;
+  show(k, lesson && isNew(k) ? 'card' : undefined);
+  endRowSoon();
+  lessonSoon();
+  helpSoon();
+}
+/** A new piece takes its place. If it has rows already, the game asks first. */
+const sureNew = () => (aside?.work.hasRows ? t.sureNew : undefined);
+
+function drawRestart() {
+  const knitting = screen === 'knit' || screen === 'wait' || (screen === 'card' && work.phase !== 'cast'); // the lesson's first card has its own way back
+  $('restart').hidden = !knitting && !(aside && screen !== 'piece');
+  $('restart').classList.toggle('to-piece', !!aside);
+  $('restartWord').textContent = aside ? t.carryOn : t.restart;
+}
+$('restart').addEventListener('click', () => (aside ? carryOn() : startOver()));
+
+// ── A NEW PIECE ─────────────────────────────────────────────────────────────
+
 /** First how many stitches, then which fabric, then which yarn. `size` = that has been chosen; `charts` = and to follow a chart. */
 function drawStart(size, charts = false) {
   is('charting', !!size && charts);
@@ -394,11 +432,8 @@ function drawStart(size, charts = false) {
     return b;
   }) : []));
   const learned = store.get(LEARNED) === '1';
-  $('learn').textContent = size ? t.backToStart : learned ? t.learn.again : t.learn.start;
-  $('learn').onclick = charts ? () => drawStart(size) : size ? () => drawStart() : startLesson;
-  $('charts').hidden = !size || charts;
-  $('charts').textContent = t.charts;
-  $('charts').onclick = () => drawStart(size, true);
+  arm($('learn'), charts ? [t.backToStart, () => drawStart(size)] : size ? [aside ? t.otherSize : t.backToStart, () => drawStart()] : [learned ? t.learn.again : t.learn.start, startLesson, sureNew()]);
+  arm($('charts'), size && !charts ? [t.charts, () => drawStart(size, true)] : null);
   $('charts').classList.remove('first');
   $('learn').classList.toggle('first', !learned && !size);
   const list = store.pieces();
@@ -439,14 +474,12 @@ function drawYarn() {
   $('ask').textContent = t.fibre[fibre][1];
   $('sizes').hidden = $('fabrics').hidden = $('shelf').hidden = true;
   const first = $('yarns').hidden;
-  $('yarns').hidden = $('charts').hidden = false;
+  $('yarns').hidden = false;
   for (const [i, b] of [...$('yarns').children].entries()) b.setAttribute('aria-pressed', String(FIBRES[i] === fibre));
   $('yarns').querySelector('[aria-pressed="true"]').scrollIntoView({ behavior: first || still.matches ? 'auto' : 'smooth', block: 'nearest', inline: 'center' });
-  $('learn').textContent = t.backToStart;
-  $('learn').onclick = () => { show(new Knitting({ fibre }), 'start'); drawStart(size, charts); };
+  arm($('learn'), [aside ? t.otherFabric : t.backToStart, () => { show(new Knitting({ fibre }), 'start'); drawStart(size, charts); }]);
   $('learn').classList.remove('first');
-  $('charts').textContent = t.castOn;
-  $('charts').onclick = () => { store.set(YARN, fibre); begin(size, fabric, fibre); };
+  arm($('charts'), [t.castOn, () => { store.set(YARN, fibre); begin(size, fabric, fibre); }, sureNew()]);
   $('charts').classList.add('first');
 }
 $('yarns').append(...FIBRES.map((name, i) => {
@@ -459,6 +492,8 @@ $('yarns').append(...FIBRES.map((name, i) => {
 }));
 
 function begin(stitches, fabric, fibre) {
+  aside = null;
+  endLesson(); // also one that was put aside
   ownStitches = 0;
   show(new Knitting({ stitches, fabric, fibre }));
   save();
@@ -491,6 +526,7 @@ function practise() {
 
 function startLesson() {
   sound.wake();
+  aside = null;
   ownStitches = 0;
   for (const m in known) delete known[m]; // show every line again
   lesson = { practised: false };
@@ -915,7 +951,6 @@ function startEnding() {
   document.body.dataset.screen = 'ending';
   $('rowDone').textContent = t.ending;
   $('rowFeel').textContent = '';
-  arm($('undo'), null);
   sound.tick(1.9, 0.8); // snip
   setTimeout(() => sound.tick(2.3, 0.6), 90);
   buzz(12);

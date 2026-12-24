@@ -252,6 +252,24 @@ const circle = (size, start, way) => Array.from({ length: 48 }, (_, i) => {
 });
 const mistake = (events) => events.find((e) => e.type === 'mistake')?.kind ?? null;
 
+test('a piece has rows, and is not thrown away without asking, once its first row is finished', () => {
+  const k = new Knitting({ stitches: 8 }), row = () => { while (!k.waiting) { k.advance(1.001); if (k.done === k.stitches) k.finishRow(); } };
+  assert.equal(k.hasRows, false, 'the slip knot');
+  row();
+  assert.equal(k.hasRows, false, 'only cast on');
+  k.nextRow();
+  knitOne(k);
+  assert.equal(k.hasRows, false, 'in the middle of row 1');
+  row();
+  assert.equal(k.hasRows, true, 'row 1 is finished');
+  assert.equal(Knitting.load(k.save()).hasRows, true, 'also after opening the page again');
+  k.nextRow();
+  assert.equal(k.hasRows, true, 'row 2 begins');
+  row();
+  k.nextRow('bind');
+  assert.equal(k.hasRows, true, 'binding off');
+});
+
 test('a stitch dropped too early comes undone two rows down, in its own column', () => {
   const k = piece({ rows: 5, done: 2, move: 'pull' });
   assert.deepEqual(drop(k), [{ type: 'mistake', kind: 'gap', runs: 2 }]);

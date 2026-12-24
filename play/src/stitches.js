@@ -338,6 +338,9 @@ export class Knitting {
     return kind;
   }
 
+  /** Has a row been knitted? Then this piece is not thrown away without asking. */
+  get hasRows() { return this.phase !== 'cast' && (this.row > 1 || this.waiting); }
+
   get canGoBack() { return this.phase === 'knit' && !this.waiting && (this.done > 0 || this.move > 0) && !this.ladder; }
   /** Un-knit: first the stitch that was begun, then the last finished one. */
   back() {

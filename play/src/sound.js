@@ -26,10 +26,10 @@ export function wake() {
   if (ctx.state === 'suspended') ctx.resume();
 }
 
-/** Two bamboo needles touching. */
-export function tick(pitch = 1, loud = 1) {
+/** Two bamboo needles touching, `late` seconds from now. */
+export function tick(pitch = 1, loud = 1, late = 0) {
   if (!ctx || muted) return;
-  const t = ctx.currentTime;
+  const t = ctx.currentTime + late;
   for (const [f, level, decay] of [[1150, 0.16, 0.035], [2480, 0.07, 0.02], [610, 0.09, 0.05]]) {
     const osc = ctx.createOscillator(), gain = ctx.createGain();
     osc.type = 'sine';

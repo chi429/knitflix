@@ -572,6 +572,20 @@ const chase = (value, to, rate, dt, close = 0.001) => {
   const next = value + (to - value) * (1 - Math.exp(-dt * rate));
   return Math.abs(to - next) < close ? to : next;
 };
+/** A movement that goes by itself starts and stops gently, and has one speed in between. */
+const glide = (t, edge = 0.18) => (t < edge ? t * t / (2 * edge) : t > 1 - edge ? 1 - edge - (1 - t) ** 2 / (2 * edge) : t - edge / 2) / (1 - edge);
+// How fast the picture follows, as many times as fast as the demo. Any faster, and you could not see where the yarn goes: a quick
+// thumb is a moment ahead of it. What the game does by itself, finishing a movement or going back, is calmer still.
+const FOLLOW = 5.5, ALONE = 3.5;
+const topSpeed = (seconds, behind = 0) => ((holding === false ? ALONE : FOLLOW) / seconds) * Math.max(1, Math.min(2.4, behind)); // movements in a second
+/** The movement that is in the picture, when so much of the row is. */
+function secondsAt(total) {
+  const { done, u } = work.at(Math.max(0, Math.min(total, work.end - 1e-6))), moves = work.movesOf(done);
+  return moves.length ? demoSeconds(moves[Math.min(moves.length - 1, Math.floor(u))], isPurl(done), work.howOf(done)) : 1;
+}
+let behind = false; // the thumb has finished this movement already, the picture not yet
+/** In how many seconds is the picture where the thumb is already? The sound of a step waits for it. */
+const late = (left, seconds) => (demo ? 0 : Math.min(0.6, Math.max(0, left - 0.1) / topSpeed(seconds)));
 
 function tickFrame(now) {
   frame = 0;
@@ -582,16 +596,18 @@ function tickFrame(now) {
   const target = roundTheNeedle(work.waiting || work.phase === 'done' ? work.end : work.total);
   const before = shown;
   shown = chase(shown, target, 24, dt, 0.0015);
-  // Going back, or past a dropped stitch, is slow enough to follow with the eye.
-  const most = dt * (quick ? 60 : 7);
-  if (!demo && Math.abs(target - before) > 0.6) shown = Math.max(before - most, Math.min(before + (target > before + 1.2 ? most : 60), shown));
+  if (!demo && !quick && shown !== before) { // when it is far behind, or goes past a dropped stitch, it hurries a little
+    const most = dt * topSpeed(secondsAt(before), Math.abs(target - before));
+    shown = Math.max(before - most, Math.min(before + most, shown));
+  }
+  behind = !demo && Math.floor(target + 1e-6) > Math.floor(shown + 1e-6);
   const mending = mistakes(dt, quick);
   // The yarn hangs behind the needles or in front of them. After a row it goes to the back, out of the way,
   // and comes to the front again while the work is turned, if the next row begins with a purl stitch.
   const frontBefore = frontShown, moved = work.carry ? work.progress : 0;
   const side = work.waiting ? (turning !== null && work.frontAfter(turnTo) ? smooth(0.05, 0.6, turning) : 0) : work.front ? 1 - moved : moved;
   frontShown = chase(frontShown, side, 24, dt, 0.002);
-  frontShown = Math.max(frontBefore - dt * 7, Math.min(frontBefore + dt * 7, frontShown));
+  if (!demo && !quick) { const most = dt * topSpeed(DEMO_SECONDS.front); frontShown = Math.max(frontBefore - most, Math.min(frontBefore + most, frontShown)); }
   const pullTo = tugging ? work.pulled : 0, pullBefore = pullShown;
   pullShown = chase(pullShown, pullTo, tugging ? 22 : 7, dt, 0.002);
   sound.slide(dt ? Math.abs(shown - before) / dt / 9 + Math.abs(frontShown - frontBefore) / dt / 9 + (tugging ? Math.abs(pullShown - pullBefore) / dt / 4 : 0) : 0);
@@ -629,10 +645,10 @@ function tickFrame(now) {
   fresh = Math.min(1, fresh + dt * 1.6);
 
   let { done, u } = work.at(shown), over;
-  const lifting = work.binding && done > 0 && done < work.stitches && u >= 4 - 1e-6;
+  const lifting = work.binding && done > 0 && done < work.stitches && u >= 4 - 1e-6, reachBefore = reach;
   // The left needle first gets into place by itself; then the loop is lifted over.
-  reach = lifting ? Math.min(1, u > 4.001 ? 1 : reach + dt * (quick ? 9 : 1.5)) : 0;
-  if (lifting) { over = REACH * smooth(0, 1, reach) + (1 - REACH) * (u - 4); done += 1; u = 0; }
+  reach = lifting ? Math.min(1, u > 4.001 ? 1 : reach + dt * (quick ? 9 : 1.1)) : 0;
+  if (lifting) { over = REACH * glide(reach) + (1 - REACH) * (u - 4); done += 1; u = 0; }
   if (falling) { done = work.done; u = mending.u; }
   if (work.phase === 'done' && ending < 1) {
     ending = Math.min(1, ending + dt / (quick ? 0.6 : END_SECONDS));
@@ -645,7 +661,7 @@ function tickFrame(now) {
     below: withNext(finished.at(last2 ? -2 : -1), done + (fixing?.behind ?? 0), mending.next), above: work.current,
     wrong: way.wrong, extra: way.extra, slip: mending.slip, hook: mending.hook, purl: isPurl(done), front: frontShown,
     how: work.howOf(done), coming: work.howOf(done + 1),
-  }, u, turn, pullShown);
+  }, u, turn, pullShown, dt, Math.abs(shown - before) + Math.abs(frontShown - frontBefore) + Math.abs(reach - reachBefore));
   measure(performance.now() - started, now);
   if (work.phase === 'done' && ending === 1 && viewing && !viewing.photo && scene.pull === 1 && !swinging && view.yaw === 0) {
     viewing.photo = scene.photo(152, '#F1E8D8');
@@ -667,10 +683,10 @@ function tickFrame(now) {
     unit = Math.hypot(b[0] - a[0], b[1] - a[1]);
   }
   drawGuide(shown);
-  is('guided', front && turning === null && settle === 0 && (!lifting || reach === 1) && !busyHands());
+  is('guided', front && turning === null && settle === 0 && !behind && (!lifting || reach === 1) && !busyHands()); // no line for what is done already
 
   const busy = demo || swinging || frontShown !== side || pullShown !== pullTo || shown !== target || scene.pull !== back || turning !== null || settle > 0
-    || fresh < 1 || mending.busy || scene.binding !== wide || (lifting && reach < 1) || (work.phase === 'done' && ending < 1);
+    || fresh < 1 || mending.busy || scene.binding !== wide || (lifting && reach < 1) || (work.phase === 'done' && ending < 1) || scene.settling;
   if (busy || holding !== false) frame = requestAnimationFrame(tickFrame);
   else sound.slide(0);
 }
@@ -820,7 +836,9 @@ function mistakes(dt, quick) {
 
 // ── THE GAME KNITS BY ITSELF ────────────────────────────────────────────────
 
-const DEMO_SECONDS = { front: 1.8, back: 1.8, yo: 3, in: 1.6, wrap: 2.6, pull: 1.6, off: 1.2, place: 1.6, over: 2.8, tug: 1.3, hook: 1.4, lift: 1.7 }, DEMO_PAUSE = 0.9;
+// By the length of the way, so that all of it goes at about the same speed: that of a hand that shows you how.
+const DEMO_SECONDS = { in: 1.9, inTwo: 2.1, wrap: 3.4, wrapP: 4.4, pull: 1.9, off: 1.6, place: 1.9, over: 2.6, yo: 3.3, front: 1.8, back: 1.8, tug: 1.3, hook: 1.4, lift: 1.7 }, DEMO_PAUSE = 0.9;
+const demoSeconds = (move, purl = work.purl, how = work.how) => { const route = routeOf(move, purl, how); return DEMO_SECONDS[route] ?? DEMO_SECONDS[move]; };
 const SLIP_SPEED = 1.7, SLIP_SECONDS = 2.6; // you know the first two moves by now, so only the mistake itself is slow
 const REST_SECONDS = 9;  // about how long it takes when it finishes the cast-on for you
 
@@ -828,7 +846,7 @@ function startDemo(all = false, slip = false) {
   if (demo || screen !== 'knit' || turning !== null || !scene || falling || fixing || (work.done === work.stitches)) return;
   if (looking) look(false);
   work.choose(); // it shows what the chart says
-  const stitch = work.moves.reduce((sum, m) => sum + DEMO_SECONDS[m] + DEMO_PAUSE, 0);
+  const stitch = work.moves.reduce((sum, m) => sum + demoSeconds(m) + DEMO_PAUSE, 0);
   demo = { t: 0, wait: all ? 0.1 : DEMO_PAUSE, all, slip, speed: slip ? SLIP_SPEED : all && work.ladder ? 2.2 : all ? Math.max(4, (stitch * (work.stitches - work.done)) / REST_SECONDS) : 1 };
   beckonLater();
   guide.rest();
@@ -862,9 +880,9 @@ function demonstrate(dt) {
   }
   const tug = work.checking && demo.stitched && !demo.all;
   if (!tug && tidyUp()) return;
-  demo.t = Math.min(1, demo.t + time / DEMO_SECONDS[tug ? 'tug' : work.moveName]);
+  demo.t = Math.min(1, demo.t + time / demoSeconds(tug ? 'tug' : work.moveName));
   if (demo.t > 0.9999) demo.t = 1; // or rounding could finish the move without the demo noticing
-  const want = demo.t * demo.t * (3 - 2 * demo.t);
+  const want = glide(demo.t);
   if (tug) {
     tugging = true;
     pullYarn(want * 0.6 - work.pulled);
@@ -968,16 +986,17 @@ function happened(events) {
   if (!events.length) return;
   for (const e of events) {
     if (e.type === 'move') {
+      const wait = ['front', 'back'].includes(e.move) ? late(Math.abs((work.front ? 1 : 0) - frontShown), DEMO_SECONDS.front) : work.ladder ? 0 : late(work.total - shown, secondsAt(shown));
       const made = e.move === 'off' || e.move === 'yo' ? work.current.at(-1) : null, purl = !!(made ?? work).purl, route = routeOf(e.move, purl, work.how);
       if (!demo) known[route] = (known[route] ?? 0) + 1;
       if (work.free && !demo && ['in', 'front', 'back'].includes(e.move)) known.choose = work.misread ? 0 : (known.choose ?? 0) + 1;
       if (e.move === 'in' && work.misread) { sound.tick(0.6, 0.8); buzz(20); }
-      if (e.move === 'front' || e.move === 'back') { brought = { stitch: work.done, name: e.move }; sound.tick(1.1, 0.5); buzz(8); }
+      if (e.move === 'front' || e.move === 'back') { brought = { stitch: work.done, name: e.move }; sound.tick(1.1, 0.5, wait); buzz(8); }
       if (made && SEEN[made.how ?? (purl && 'purl')]) store.set(SEEN[made.how ?? 'purl'], '1');
-      if (e.move === 'in') { sound.tick(1, 0.9); buzz(8); }
-      if (e.move === 'pull') sound.tick(1.35, 0.35);
-      if (['off', 'place', 'yo'].includes(e.move)) { sound.tick(0.82, 1); buzz(14); }
-      if (e.move === 'over') { sound.tick(1.15, 0.7); buzz(14); store.set('knitflix_play_seen_over', '1'); }
+      if (e.move === 'in') { sound.tick(1, 0.9, wait); buzz(8); }
+      if (e.move === 'pull') sound.tick(1.35, 0.35, wait);
+      if (['off', 'place', 'yo'].includes(e.move)) { sound.tick(0.82, 1, wait); buzz(14); }
+      if (e.move === 'over') { sound.tick(1.15, 0.7, wait); buzz(14); store.set('knitflix_play_seen_over', '1'); }
       if (e.move === 'place') store.set('knitflix_play_seen_cast', '1');
       if (e.move === 'hook') { hooked++; sound.tick(1.25, 0.6); buzz(8); }
       if (e.move === 'lift') { sound.tick(0.82, 1); buzz(14); }
@@ -1041,6 +1060,7 @@ function move(x, y, now) {
   }
   if (screen !== 'knit' || (work.moveName === 'over' && reach < 1) || busyHands()) return;
   if (stopped !== null) {
+    if (!rested && behind) stopped = now; // for a thumb that never rests, it begins when the picture is there too
     if (!rested && now - stopped < LONGEST_STOP) return;
     stopped = null;
     going = null;
@@ -1187,7 +1207,7 @@ function resize() {
   const { width, height } = $('stage').getBoundingClientRect();
   if (!scene || !width) return;
   const top = lastTop = stageTop();
-  scene.resize(width, height, (top + (height - top) * ($('chart').hidden ? 0.5 : 0.46)) / height, (height - top) / (height - $('top').getBoundingClientRect().bottom));
+  scene.resize(width, height, (top + (height - top) * ($('chart').hidden ? 0.5 : 0.46)) / height, top / height);
   guide.routes = null;
   guide.rest();
   beckonLater();

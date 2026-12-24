@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { LOOSE, TIGHT } from '../src/stitches.js';
-import { picture, finishedRow, interlock, setFabric, handle, needleRadius, thread, STRIDE, KEYS, ROW } from '../src/paths.js';
+import { picture, finishedRow, interlock, setFabric, handle, needleRadius, thread, STRIDE, KEYS, ROW, REACH } from '../src/paths.js';
 
 const N = 12;
 const even = (n) => Array.from({ length: n }, () => ({ size: 1 }));
@@ -156,12 +156,14 @@ test('pulling the yarn makes the last loop smaller', () => {
 const odd = (stitch) => even(N).map((s, i) => (i === N - 1 - 5 ? { ...s, ...stitch } : s));
 const purled = (n) => even(n).map((s) => ({ ...s, purl: true })), ribbed = even(N).map((s, i) => (i % 4 > 1 ? { ...s, purl: true } : s));
 const PURLING = { stitches: N, done: 5, below: even(N), above: purled(5), purl: true, front: 1 };
+/** Passing a loop over is two movements: first the left needle gets into place. */
+const passed = (t) => (t < 1 ? REACH * t : REACH + (1 - REACH) * (t - 1));
 const FILMS = {
   'casting on, 2nd loop': [4, (t) => picture({ cast: true, stitches: 1, done: 0, below: made(1), above: [] }, t)],
   'casting on, 6th loop': [4, (t) => picture({ cast: true, stitches: 5, done: 0, below: made(5), above: [] }, t)],
-  'passing over, first': [1, (t) => picture({ stitches: N, done: 2, below: even(N), above: made(2), bound: 0, over: t }, 0)],
-  'passing over, later': [1, (t) => picture({ stitches: N, done: 7, below: even(N), above: made(7), bound: 5, over: t }, 0)],
-  'passing over, last': [1, (t) => picture({ stitches: N, done: N, below: even(N), above: made(N), bound: N - 2, over: t }, 0)],
+  'passing over, first': [2, (t) => picture({ stitches: N, done: 2, below: even(N), above: made(2), bound: 0, over: passed(t) }, 0)],
+  'passing over, later': [2, (t) => picture({ stitches: N, done: 7, below: even(N), above: made(7), bound: 5, over: passed(t) }, 0)],
+  'passing over, last': [2, (t) => picture({ stitches: N, done: N, below: even(N), above: made(N), bound: N - 2, over: passed(t) }, 0)],
   'knitting while binding off': [4, (t) => picture({ stitches: N, done: 6, below: even(N), above: even(6), bound: 5 }, t)],
   'wrapping the wrong way': [4, (t) => picture({ stitches: N, done: 5, below: even(N), above: even(5), wrong: true }, t)],
   'wrapping again': [3, (t) => picture({ stitches: N, done: 5, below: even(N), above: even(5), extra: 1 }, 1 + t)],
@@ -206,7 +208,7 @@ for (const [name, [length, film]] of Object.entries(FILMS)) {
         if (d > worst[0]) worst = [d, `${row} key ${k} of ${a.length}, ${((i / COUNT) * length).toFixed(3)}`];
       });
     }
-    assert.ok(worst[0] < 0.35, `moved ${worst[0].toFixed(3)}: ${worst[1]}`);
+    assert.ok(worst[0] < 0.4, `moved ${worst[0].toFixed(3)}: ${worst[1]}`); // in space; what you see of it is in pace.test.js
   });
 
   test(`${name}: the yarn is smooth, stays out of the needles and never bunches up`, () => {

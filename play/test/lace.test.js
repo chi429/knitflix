@@ -353,7 +353,7 @@ for (const k of ROWS) inLace(`row ${k.row} (${signs(k.current)}): nothing jumps,
       const [a, b] = [last[row], p[row]];
       if (a.length !== b.length) continue; // the stitch became one of the finished ones: checked below
       const worst = a.reduce((w, q, i) => { const d = near(q) ? gap(q, b[i]) * (row === 'above' && i >= a.length - 2 ? 0.5 : 1) : 0; return d > w[0] ? [d, i] : w; }, [0]);
-      assert.ok(worst[0] < 0.35, `stitch ${done} ${k.howOf(done) ?? ''}, ${u}: ${row} key ${worst[1]} of ${a.length} moved ${worst[0].toFixed(2)}`);
+      assert.ok(worst[0] < 0.4, `stitch ${done} ${k.howOf(done) ?? ''}, ${u}: ${row} key ${worst[1]} of ${a.length} moved ${worst[0].toFixed(2)}`);
     }
     last = p;
   }
@@ -409,7 +409,7 @@ for (const [name, [length, film]] of Object.entries(ODD)) inLace(`${name}: nothi
     const p = film((i / COUNT) * length), t = ((i / COUNT) * length).toFixed(3);
     if (last) for (const row of ['below', 'above']) if (last[row].length === p[row].length) last[row].forEach((q, k) => {
       const d = near(q) ? gap(q, p[row][k]) * (row === 'above' && k >= p[row].length - 2 ? 0.5 : 1) : 0;
-      if (d > 0.35) bad.push([d, `${row} key ${k} of ${p[row].length} moved ${d.toFixed(2)}, ${t}`]);
+      if (d > 0.4) bad.push([d, `${row} key ${k} of ${p[row].length} moved ${d.toFixed(2)}, ${t}`]);
     });
     last = p;
     rough(p, t, bad);

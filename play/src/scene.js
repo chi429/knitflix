@@ -1,6 +1,6 @@
 // Draws the needles, the yarn and the finished fabric.
 import * as THREE from 'three';
-import { picture, finishedRow, interlock, setFabric, thread, needles, needleRadius, smooth, refine, STRIDE, ROW, TAPER } from './paths.js';
+import { picture, finishedRow, interlock, setFabric, thread, needles, needleRadius, smooth, refine, LetGo, STRIDE, ROW, TAPER } from './paths.js';
 import { SIZES } from './stitches.js';
 import { Yarn, yarnMaterials, dropMaterials, dye, fabric, setCalm, setDots, setLook } from './yarn.js';
 
@@ -129,6 +129,7 @@ export class Scene {
     this.max = Math.ceil(Math.max(...SIZES) * 58 + 340);
     this.buffer = new Float32Array(this.max * STRIDE);
     this.finer = new Float32Array(this.max * STRIDE);
+    this.letGo = { below: new LetGo(), above: new LetGo() };
     this.rows = [];
     this.useYarn('merino');
     this.pull = 0; // 0 = close to the stitch, 1 = the whole piece
@@ -168,10 +169,14 @@ export class Scene {
     setFabric(kind);
     for (const row of this.rows) { this.work.remove(row); row.dispose(); }
     this.rows = [];
+    this.letGo.below.forget(); this.letGo.above.forget();
     this.lastPurled = []; // for each row: did it end with a purl stitch?
     this.#castOnEdge();
     rows.forEach((row, i) => this.addRow(row, i, rows[i + 1] ?? top));
   }
+
+  /** Is yarn that a needle let go of still coming down? */
+  get settling() { return this.letGo.below.left > 0 || this.letGo.above.left > 0; }
 
   /** Bake a finished row, with the row above it. Rows are stored as seen from the side of row 0. */
   addRow(row, index, above) { this.#bake(this.#rowKeys(row, index, above), index); }
@@ -212,13 +217,13 @@ export class Scene {
     return count;
   }
 
-  /** `centre`: where on the screen the stitch sits, 0 = top, 1 = bottom. `room` < 1: something covers the top, so a whole piece has to be that much smaller. */
-  resize(width, height, centre, room = 1) {
+  /** `centre`: where on the screen the stitch sits, 0 = top, 1 = bottom. `top`: so far down, something covers it. */
+  resize(width, height, centre, top = 0) {
     this.renderer.setSize(width, height, false);
     setDots(4.5 * this.renderer.getPixelRatio());
     this.size = { width, height };
     this.centre = centre;
-    this.room = room;
+    this.top = top;
   }
 
   /**
@@ -229,8 +234,9 @@ export class Scene {
    * @param u     0..4 through the current stitch
    * @param turn  { t: 0..1 while turning, neutral: 0..1 }
    * @param pull  0..1 while the yarn is pulled tight
+   * @param dt    seconds since the last picture, in which so much of a movement was made (`step`)
    */
-  draw(state, u, turn, pull = 0) {
+  draw(state, u, turn, pull = 0, dt = 0, step = 0) {
     const { phase, done, over, ending = 0 } = state, cast = phase === 'cast', binding = !cast && phase !== 'knit';
     const spin = smooth(0.1, 0.92, turn.t);
     const angle = Math.PI * spin;
@@ -257,6 +263,7 @@ export class Scene {
     const both = ending > 0.05 ? [] : [p.needles.left, p.needles.right];
     for (const row of ['below', 'above']) {
       const count = thread(p[row], this.buffer, turn.t ? [] : both, p.parting[row]);
+      this.letGo[row].ease(this.buffer, count, p[row].length, dt, step);
       this[row].update(this.finer, refine(this.buffer, count, this.finer));
     }
 
@@ -312,12 +319,14 @@ export class Scene {
       0, 0, 0, 1);
     this.work.matrixWorldNeedsUpdate = true;
 
-    // Close: the stitch being made. Far: the whole piece, held level.
-    const all = Math.min(rows * ROW + 2.6, 110), length = lerp(Math.min(all, 13), all, finished); // a finished piece is shown whole
-    const fit = lerp(closeFit(close[2], aspect), Math.max((this.stitches + 3) / aspect, (length + 1.6) / this.room), far);
-    const middle = needle.tip[1] + (centre - needle.tip[0]) * slope - length / 2 + 0.9;
+    // Close: the stitch being made. Far: the whole piece, held level, with a little air above it and above the hill.
+    // On the needle that is from the loops to the cast-on edge, or as much of it as you can still see well. A finished piece is shown whole.
+    const tall = Math.min(rows * ROW, 107), length = lerp(Math.min(tall + 2.5, 13), tall + 1, finished), down = length / 2 - lerp(0.66, -0.84, finished);
+    const free = 2 * Math.min(1 - this.centre, this.centre - this.top);
+    const fit = lerp(closeFit(close[2], aspect), Math.max((this.stitches + 3) / aspect, (length + Math.max(1.2, 0.17 * length)) / free), far);
+    const middle = needle.tip[1] + (centre - needle.tip[0]) * slope - down;
     const over = Math.cos(Math.PI * this.flip); // 1 = as it was knitted, -1 = turned over, about x = 0.5
-    const x = 0.5 + (lerp(close[0], centre + 0.35 + slope * (length / 2 - 0.9), far) - 0.5) * over, y = lerp(close[1] - this.lower, middle, far);
+    const x = 0.5 + (lerp(close[0], centre + 0.35 + slope * down, far) - 0.5) * over, y = lerp(close[1] - this.lower, middle, far);
     const distance = fit / 2 / Math.tan((this.camera.fov * Math.PI) / 360);
     this.camera.aspect = aspect;
     this.camera.up.set(-slope * far * over, 1, 0).normalize();

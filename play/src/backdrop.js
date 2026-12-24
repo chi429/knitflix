@@ -3,7 +3,7 @@
 const { ART, LOOK } = window;
 const $ = (id) => document.getElementById(id);
 
-const STARS = [[20, 162, 4], [354, 124, 4], [18, 262, 3], [372, 246, 3], [28, 560, 4], [362, 590, 4]]; // none behind the words and the buttons at the top
+const STARS = [[20, 205, 4], [354, 124, 4], [18, 262, 3], [372, 246, 3], [28, 560, 4], [362, 590, 4]]; // none behind the words and the buttons at the top
 const GROUND = 28;  // the hill in front rises this far above the panel
 
 /** `top` = the bottom of the header, `middle` = where the stitch sits. */

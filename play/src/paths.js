@@ -850,7 +850,10 @@ export function picture(work, u, turn = { neutral: 0, angle: 0 }, pull = 0) {
       below.push(...(two && u < 3 ? keys.map((p) => [...p, x + to]) : keys)); // the needle opens each of the two loops in its own middle
     }
   }
-  if (n > done) below.push(hang([xOf(0) + 0.5, low, work.below[n - 1].purl ? -DEPTH : DEPTH], pose));
+  if (n > done) {
+    const corner = hang([xOf(0) + 0.5, low, work.below[n - 1].purl ? -DEPTH : DEPTH], pose);
+    below.push(...(work.cast ? focus([corner], 1) : [corner])); // casting on, the yarn goes on from here to the ball, all in full colour
+  }
 
   // The row being made, from the right edge to the ball. It starts a little inside the
   // row below, so the two pieces of yarn read as one.
@@ -919,6 +922,21 @@ export function picture(work, u, turn = { neutral: 0, angle: 0 }, pull = 0) {
     below,
     above,
   };
+}
+
+/**
+ * The strand that the first loops stand on, from the loose end to the last of so many `loops`: x from the middle of the fabric,
+ * y from their feet. It runs behind their feet, seen while casting on, and dips and comes forward a little under each loop. It never
+ * goes through them. Only its end comes up into the last foot, or it would hang loose there, seen from the side.
+ */
+export function castOnEdge(n, loops = n) {
+  const parts = Math.max(2, Math.round(loops * 4));
+  const strand = Array.from({ length: parts + 1 }, (_, i) => {
+    const far = (i / parts) * loops, foot = Math.cos(far * 2 * Math.PI); // 1 = at the foot between two loops, -1 = under the middle of one
+    return [n / 2 - far, -0.18 + 0.09 * foot, 0.27 + 0.18 * foot, 0.2, 0];
+  });
+  strand[parts] = [n / 2 - loops, 0.12, 0.12, 0.2, 0];
+  return [[n / 2 + 0.45, -2.1, 0.1, 0.1, 0], [n / 2 + 0.2, -1.3, 0.15, 0.1, 0], [n / 2 + 0.25, -0.5, 0.1, 0.1, 0], ...strand];
 }
 
 /** A finished row on its own: x from the middle of the fabric, y from its own feet. `corner`: the row before it ended with a purl stitch. */

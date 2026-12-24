@@ -15,16 +15,23 @@ export const fabric = {
   uLevel: { value: new THREE.Vector3() },         // and the height of a row
 };
 
-/** 1 = everything but the stitch being made is paler, 0 = the whole piece in full colour. */
-const calm = { value: 1 };
-export const setCalm = (v) => { calm.value = v; };
+/** 1 = everything but the stitch being made is quieter, 0 = the whole piece in full colour. */
+const calm = { value: 1 }, line = { value: 0 };
+const LINE = 0.01; // how thick the outline of quiet yarn is; from far away there is none
+export const setCalm = (v) => { calm.value = v; line.value = LINE * v; };
 
-/** What the paler yarn fades into, and how yarn behind a needle shows through it: lighter on dark wood, darker on pale wood. */
-const LOOKS = { day: { pale: '#f3e2c8', fade: 1, through: [0.12, 1] }, night: { pale: '#41281f', fade: 1.5, through: [0, 0.55] } };
-const pale = { value: new THREE.Color(LOOKS.day.pale) }, fade = { value: 1 };
+/**
+ * Quiet yarn goes towards `pale`, in one of two ways. `dye`: it is a paler yarn, and the light falls on it as on any other, so it
+ * still looks round. `fade`: the finished picture is mixed with that colour, light and shadow too. That is right at night, when it
+ * sinks into the dark; by day it would turn into a ghost that you can see the sky through.
+ * `through`: how yarn behind a needle shows through it: lighter on dark wood, darker on pale wood.
+ */
+const LOOKS = { day: { pale: '#f3e2c8', dye: 0.35, fade: 0, through: [0.12, 1] }, night: { pale: '#41281f', dye: 0, fade: 1.5, through: [0, 0.55] } };
+const pale = { value: new THREE.Color(LOOKS.day.pale) }, paler = { value: LOOKS.day.dye }, fade = { value: LOOKS.day.fade };
 let through = LOOKS.day.through;
 export function setLook(look) {
   pale.value.set(LOOKS[look].pale);
+  paler.value = LOOKS[look].dye;
   fade.value = LOOKS[look].fade;
   through = LOOKS[look].through;
 }
@@ -127,12 +134,15 @@ export function yarnMaterials(colour, fibre) {
     });
     m.onBeforeCompile = (shader) => {
       if (hung) hangShader(shader);
-      Object.assign(shader.uniforms, { uCalm: calm, uPale: pale, uFade: fade, uRim: { value: look.rim }, uCrevice: { value: look.crevice } });
+      Object.assign(shader.uniforms, { uCalm: calm, uPale: pale, uDye: paler, uFade: fade, uRim: { value: look.rim }, uCrevice: { value: look.crevice } });
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nattribute vec3 shade; varying vec3 vShade;')
         .replace('#include <uv_vertex>', `#include <uv_vertex>\nvShade = vec3(shade.x, shade.y${hung ? ' * uPlace.x' : ''}, shade.z);`);
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vShade; uniform float uCalm, uFade, uRim, uCrevice; uniform vec3 uPale;')
+        .replace('#include <common>', '#include <common>\nvarying vec3 vShade; uniform float uCalm, uDye, uFade, uRim, uCrevice; uniform vec3 uPale;')
+        .replace('#include <map_fragment>', `float calm = uCalm * (1.0 - clamp(vShade.z, 0.0, 1.0));
+          diffuseColor.rgb = mix(diffuseColor.rgb, uPale, calm * uDye);
+          #include <map_fragment>`)
         .replace('#include <color_fragment>', `#include <color_fragment>
           float crevice = 1.0 - (1.0 - smoothstep(0.0, 0.75, vShade.x)) * uCrevice;
           float front = smoothstep(-0.30, 0.16, vShade.y);
@@ -140,7 +150,6 @@ export function yarnMaterials(colour, fibre) {
         .replace('#include <opaque_fragment>', `
           float rim = pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 2.2);
           outgoingLight += diffuseColor.rgb * rim * uRim; // light caught in the fuzz
-          float calm = uCalm * (1.0 - clamp(vShade.z, 0.0, 1.0));
           outgoingLight = mix(outgoingLight, uPale, calm * uFade * ${hung ? '0.5' : '0.34'});
           #include <opaque_fragment>`);
     };
@@ -152,15 +161,15 @@ export function yarnMaterials(colour, fibre) {
     const m = new THREE.LineBasicMaterial({ transparent: true, depthWrite: false, opacity: look.hair.alpha });
     m.onBeforeCompile = (shader) => {
       if (hung) hangShader(shader);
-      Object.assign(shader.uniforms, { uCalm: calm, uPale: pale, uFade: fade });
+      Object.assign(shader.uniforms, { uCalm: calm, uPale: pale, uDye: paler, uFade: fade });
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nattribute vec4 wisp; varying vec4 vWisp;')
         .replace('#include <project_vertex>', '#include <project_vertex>\nvWisp = wisp;');
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec4 vWisp; uniform float uCalm, uFade; uniform vec3 uPale;')
+        .replace('#include <common>', '#include <common>\nvarying vec4 vWisp; uniform float uCalm, uDye, uFade; uniform vec3 uPale;')
         .replace('#include <color_fragment>', `#include <color_fragment>
           float calm = uCalm * (1.0 - vWisp.y);
-          diffuseColor.rgb = mix(diffuseColor.rgb, uPale, calm * uFade * ${hung ? '0.5' : '0.34'});
+          diffuseColor.rgb = mix(diffuseColor.rgb, uPale, calm * max(uDye, uFade * ${hung ? '0.5' : '0.34'}));
           diffuseColor.a *= vWisp.x;`);
     };
     m.customProgramCacheKey = () => `fuzz-${hung}`;
@@ -173,13 +182,14 @@ export function yarnMaterials(colour, fibre) {
     const m = new THREE.MeshLambertMaterial({ map: fluff, transparent: true, depthWrite: false, opacity: look.halo.alpha });
     m.onBeforeCompile = (shader) => {
       if (hung) hangShader(shader);
-      Object.assign(shader.uniforms, { uCalm: calm, uPale: pale, uFade: fade, uSoft: { value: look.halo.soft } });
+      Object.assign(shader.uniforms, { uCalm: calm, uPale: pale, uDye: paler, uFade: fade, uSoft: { value: look.halo.soft } });
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nattribute float glow; varying float vGlow; varying vec3 vN, vV;')
         .replace('#include <project_vertex>', '#include <project_vertex>\nvGlow = glow; vN = transformedNormal; vV = -mvPosition.xyz;');
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying float vGlow; varying vec3 vN, vV; uniform float uCalm, uFade, uSoft; uniform vec3 uPale;')
-        .replace('#include <map_fragment>', 'float wisps = texture2D(map, vMapUv).r + 0.6 * texture2D(map, vMapUv * 0.61 + 0.37).r;')
+        .replace('#include <common>', '#include <common>\nvarying float vGlow; varying vec3 vN, vV; uniform float uCalm, uDye, uFade, uSoft; uniform vec3 uPale;')
+        .replace('#include <map_fragment>', `diffuseColor.rgb = mix(diffuseColor.rgb, uPale, uCalm * (1.0 - vGlow) * uDye);
+          float wisps = texture2D(map, vMapUv).r + 0.6 * texture2D(map, vMapUv * 0.61 + 0.37).r;`)
         .replace('#include <opaque_fragment>', `
           float facing = saturate(dot(normalize(vN), normalize(vV)));
           diffuseColor.a *= pow(facing, uSoft) * min(1.2, 0.14 + wisps * 1.3) * mix(1.0, 0.55, vGlow); // thinner where you work
@@ -195,12 +205,12 @@ export function yarnMaterials(colour, fibre) {
     shadow.customProgramCacheKey = () => 'hung-shadow';
   }
   const working = { fibre, wool: wool(false), fuzz: fuzz(false), cloud: cloud(false), edge: edge(colour), hidden: hidden(colour) };
-  const finished = { fibre, wool: wool(true), fuzz: fuzz(true), cloud: cloud(true), shadow };
+  const finished = { fibre, wool: wool(true), fuzz: fuzz(true), cloud: cloud(true), edge: edge(colour, true), shadow };
   for (const set of [working, finished]) dye(set, new THREE.Color(colour));
   return { working, finished };
 }
 export function dropMaterials({ working, finished }) {
-  for (const m of [working.wool, working.fuzz, working.cloud, working.edge, working.hidden, finished.wool, finished.fuzz, finished.cloud]) m?.dispose();
+  for (const m of [working.wool, working.fuzz, working.cloud, working.edge, working.hidden, finished.wool, finished.fuzz, finished.cloud, finished.edge]) m?.dispose();
 }
 
 const active = (shader, body) => {
@@ -209,11 +219,16 @@ const active = (shader, body) => {
     .replace('#include <begin_vertex>', `#include <begin_vertex>\nvActive = clamp(shade.z, 0.0, 1.0);\n${body}`);
 };
 
-/** A thin shadow round the stitch being made, so you can see which strand lies on top. */
-function edge(colour) {
+/** A thin dark line round the yarn, so you can see which strand lies on top. It is thicker round the stitch being made. */
+function edge(colour, hung) {
   const m = new THREE.MeshBasicMaterial({ color: new THREE.Color(colour).multiplyScalar(0.2), side: THREE.BackSide });
-  m.onBeforeCompile = (shader) => active(shader, 'transformed += normal * mix(0.004, 0.015, vActive);');
-  m.customProgramCacheKey = () => 'edge';
+  m.onBeforeCompile = (shader) => {
+    active(shader, `transformed += normal * mix(uLine, 0.015, vActive);${hung ? '\ntransformed = hang(transformed);' : ''}`);
+    shader.uniforms.uLine = line;
+    if (hung) Object.assign(shader.uniforms, fabric);
+    shader.vertexShader = shader.vertexShader.replace('attribute vec3 shade;', `attribute vec3 shade; uniform float uLine;${hung ? `\n${HANG}` : ''}`);
+  };
+  m.customProgramCacheKey = () => `edge-${!!hung}`;
   return m;
 }
 
@@ -280,13 +295,14 @@ export class Yarn extends THREE.Group {
     mesh.castShadow = mesh.receiveShadow = true;
     if (shadow) mesh.customDepthMaterial = shadow;
     mesh.renderOrder = 2;
-    const extra = [hidden, edge].map((material, i) => {
+    const [behind, outline] = [hidden, edge].map((material, i) => {
       if (!material) return null;
       const m = new THREE.Mesh(g, material);
       m.renderOrder = i;
       return m;
-    }).filter(Boolean);
-    this.add(...extra, mesh);
+    });
+    this.outline = outline;
+    this.add(...[behind, outline].filter(Boolean), mesh);
 
     if (cloud) {
       const c = this.halo = tube(1, HALO_SIDES);
@@ -307,14 +323,6 @@ export class Yarn extends THREE.Group {
       this.add(lines);
     }
     for (const part of this.children) part.frustumCulled = false;
-  }
-
-  /** Leave out the first samples. */
-  startAt(sample) {
-    const n = this.count, a = Math.max(0, Math.min(n - 1, sample)), rest = Math.max(0, n - 1 - a), { plies } = this.look;
-    this.surface.setDrawRange(a * plies * this.sides * 6, rest * plies * this.sides * 6);
-    this.halo?.setDrawRange(a * HALO_SIDES * 6, rest * HALO_SIDES * 6);
-    this.hair?.setDrawRange(a * this.hairs * HAIR_POINTS, (n - a) * this.hairs * HAIR_POINTS);
   }
 
   /** samples: x, y, z, depth, focus for each point, along the yarn. */
@@ -386,7 +394,10 @@ export class Yarn extends THREE.Group {
     }
     for (const g of [this.surface, this.halo, this.hair]) for (const name of ['position', 'normal', 'uv', 'shade', 'glow', 'wisp']) { const a = g?.attributes[name]; if (a) a.needsUpdate = true; }
     this.count = n;
-    this.startAt(0);
+    const parts = Math.max(0, n - 1);
+    this.surface.setDrawRange(0, parts * PLIES * SIDES * 6);
+    this.halo?.setDrawRange(0, parts * HALO_SIDES * 6);
+    this.hair?.setDrawRange(0, n * HAIRS * HAIR_POINTS);
   }
 
   dispose() { for (const g of [this.surface, this.halo, this.hair]) g?.dispose(); }

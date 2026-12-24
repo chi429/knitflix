@@ -1,6 +1,6 @@
 // Draws the needles, the yarn and the finished fabric.
 import * as THREE from 'three';
-import { picture, finishedRow, interlock, setFabric, thread, needles, needleRadius, smooth, refine, LetGo, STRIDE, ROW, TAPER } from './paths.js';
+import { picture, finishedRow, castOnEdge, interlock, setFabric, thread, needles, needleRadius, smooth, refine, LetGo, STRIDE, ROW, TAPER } from './paths.js';
 import { SIZES } from './stitches.js';
 import { Yarn, yarnMaterials, dropMaterials, dye, fabric, setCalm, setDots, setLook } from './yarn.js';
 
@@ -197,15 +197,11 @@ export class Scene {
     return finishedRow(interlock(row, above), this.lastPurled[index - 1]).map(([x, y, z, d, f]) => [x * side, y + index * ROW, z * side, d * side, f]);
   }
 
-  #castOnEdge() {
-    const n = this.stitches, keys = [];
-    for (let i = 0; i <= n * 4; i++) {
-      const a = (i / 4) * 2 * Math.PI;
-      keys.push([-n / 2 + i / 4, 0.02 + 0.1 * Math.sin(a), 0.2 * Math.cos(a), 0.12, 0]);
-    }
-    keys.push([n / 2 + 0.25, -0.5, 0.1, 0.1, 0], [n / 2 + 0.2, -1.3, 0.15, 0.1, 0], [n / 2 + 0.45, -2.1, 0.1, 0.1, 0]);
-    const count = this.#bake(keys, 0);
-    this.edge = Array.from({ length: count }, (_, i) => this.buffer[i * STRIDE]); // x of each sample
+  /** The strand under the first loops. While casting on, it goes no further than the last of them. */
+  #castOnEdge(loops = this.stitches) {
+    if (!this.rows.length) this.#bake(castOnEdge(this.stitches), 0);
+    else if (loops !== this.edge) this.rows[0].update(this.buffer, thread(castOnEdge(this.stitches, loops), this.buffer));
+    this.edge = loops;
   }
 
   #bake(keys, index) {
@@ -270,7 +266,7 @@ export class Scene {
     // While casting on, the middle of the piece is not known to the loops yet: count from the first one.
     const moved = cast && u > 3 ? p.shift : 0, loops = done - moved;
     const centre = cast ? 1 - loops + (this.stitches - 1) / 2 : p.centre;
-    this.rows[0].startAt(cast ? this.edge.findIndex((x) => x > this.stitches / 2 - loops) : 0);
+    this.#castOnEdge(cast ? done + smooth(3.6, 3.95, u) : this.stitches); // it reaches a new loop when that has come down
     fabric.uLeft.value.fromArray(p.hang.left);
     fabric.uRight.value.fromArray(p.hang.right);
     fabric.uPlace.value.set(state.row % 2 ? -1 : 1, centre, p.low - (state.row - 1) * ROW);
@@ -346,6 +342,6 @@ export class Scene {
     }
     // Rows far below the screen cost nothing. rows[0] is the cast-on edge.
     const visible = Math.ceil((fit * 0.75 + this.lower) / ROW) + 2;
-    this.rows.forEach((row, i) => { row.visible = this.rows.length - Math.max(1, i) < visible; });
+    this.rows.forEach((row, i) => { row.visible = this.rows.length - Math.max(1, i) < visible; row.outline.visible = far < 0.99; });
   }
 }

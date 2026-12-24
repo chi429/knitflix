@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { LOOSE, TIGHT } from '../src/stitches.js';
-import { picture, finishedRow, interlock, setFabric, handle, needleRadius, thread, STRIDE, KEYS, ROW, REACH } from '../src/paths.js';
+import { picture, finishedRow, castOnEdge, interlock, setFabric, handle, needleRadius, smooth, thread, BEND, STRIDE, KEYS, ROW, REACH, YARN } from '../src/paths.js';
 
 const N = 12;
 const even = (n) => Array.from({ length: n }, () => ({ size: 1 }));
@@ -104,6 +104,45 @@ test('a finished row is centred and the right height', () => {
   const xs = keys.map((k) => k[0]);
   assert.ok(Math.abs(Math.min(...xs) + Math.max(...xs)) < 0.1);
   assert.ok(Math.max(...keys.map((k) => k[1])) > ROW, 'loops reach into the next row');
+});
+
+test('the strand that the first loops stand on goes behind their feet, not through them', () => {
+  const n = 6, points = (keys, ...needles) => {
+    const out = new Float32Array(3000 * STRIDE), count = thread(keys, out, ...needles);
+    return Array.from({ length: count }, (_, i) => [...out.subarray(i * STRIDE, i * STRIDE + 3)]);
+  };
+  const check = (name, strand, loops) => {
+    const away = strand.map((p) => Math.min(...loops.map((q) => gap(p, q)))), pressed = away.filter((d) => d < 1.8 * YARN).length / away.length;
+    assert.ok(Math.min(...away) > 1.6 * YARN, `${name}: ${Math.min(...away).toFixed(2)} from the middle of a loop`);
+    assert.ok(pressed < 0.3, `${name}: pressed into the loops along ${Math.round(100 * pressed)}% of its length`);
+  };
+  try {
+    for (const fabric of ['garter', 'stockinette', 'lace']) {
+      setFabric(fabric);
+      const strand = points(castOnEdge(n)).filter(([x]) => Math.abs(x) < 2);
+      check(`${fabric}, once it is knitted`, strand, points(finishedRow(interlock(even(n), even(n).map((s) => ({ ...s, purl: fabric !== 'garter' }))))));
+      // While casting on it is seen from the other side, and all of it hangs from the needles.
+      const p = picture({ cast: true, stitches: n, done: 0, below: even(n), above: [] }, 0), { left, right } = p.hang;
+      const loops = points(p.below, [p.needles.left, p.needles.right], p.parting.below).map(([x, y, z]) => {
+        const w = smooth(...BEND, x), low = (k) => (left[k] + left[k + 1] * x) * (1 - w) + (right[k] + right[k + 1] * x) * w;
+        return [x, y - low(0) - p.low, z - low(2)];
+      });
+      check(`${fabric}, casting on`, strand.map(([x, y, z]) => [1 - n / 2 - 0.5 - x, y, -z]), loops);
+    }
+  } finally { setFabric('garter'); }
+});
+
+test('while casting on, that strand grows with the loops, and the rest of it stays where it is', () => {
+  const n = 8, points = (keys) => {
+    const out = new Float32Array(3000 * STRIDE), count = thread(keys, out);
+    return Array.from({ length: count }, (_, i) => [...out.subarray(i * STRIDE, i * STRIDE + 3)]);
+  };
+  const whole = points(castOnEdge(n));
+  for (let loops = 1; loops <= n; loops += 0.05) {
+    const strand = points(castOnEdge(n, loops)), end = n / 2 - loops;
+    assert.ok(Math.abs(strand.at(-1)[0] - end) < 1e-6, `${loops.toFixed(2)} loops: it ends at ${strand.at(-1)[0].toFixed(2)}, not at ${end.toFixed(2)}`);
+    for (const p of strand) if (p[0] > end + 0.6) assert.ok(Math.min(...whole.map((q) => gap(p, q))) < 0.08, `${loops.toFixed(2)} loops: it moved at ${p[0].toFixed(2)}`);
+  }
 });
 
 test('yarn never curls up into a lump', () => {

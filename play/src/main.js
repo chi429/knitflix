@@ -589,7 +589,8 @@ function drawYarn() {
 }
 /** Two ways to cast on: knitted, or with a long tail. The one used last is on. */
 const WAY = 'knitflix_play_cast'; // 'long', or nothing
-const slingshot = () => store.get(WAY) === 'long';
+let byTail = store.get(WAY) === 'long'; // kept here as well: the choice has to work when nothing can be saved
+const slingshot = () => byTail;
 const ways = [...document.querySelectorAll('.ways')];
 for (const el of ways) {
   el.setAttribute('aria-label', t.ways.ask);
@@ -599,6 +600,7 @@ for (const el of ways) {
     b.textContent = t.ways[name];
     b.onclick = () => {
       sound.wake();
+      byTail = long;
       store.set(WAY, long ? 'long' : '');
       if (screen === 'card' && work.long !== long) { show(new Knitting({ stitches: work.stitches, colours: work.colours, long }), 'card'); save(); } // the lesson has begun already
       drawWays();

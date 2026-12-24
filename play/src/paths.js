@@ -28,7 +28,7 @@ const DROP = 1.15;                // from a needle down to the feet of its stitc
 const DEG = Math.PI / 180;
 
 /** Ridges draw the rows together. A fabric with columns of knit stitches has taller ones. */
-const GAUGE = { garter: [0.54, 0.42], stockinette: [0.7, 0.58], rib: [0.7, 0.58] };
+const GAUGE = { garter: [0.54, 0.42], stockinette: [0.7, 0.58], rib: [0.7, 0.58], moss: [0.6, 0.48], blocks: [0.68, 0.56], heart: [0.7, 0.58] };
 export function setFabric(name) { [ROW, LOOP] = GAUGE[name]; }
 
 const add = (a, b, t = 1) => [a[0] + b[0] * t, a[1] + b[1] * t, a[2] + b[2] * t];
@@ -495,8 +495,10 @@ const THROUGH = 0.7; // when the needle of a purl stitch comes out of the loop
 export function handle(route, progress, down = 0, like = {}) {
   const purl = route.endsWith('P'), move = purl ? route.slice(0, -1) : route;
   if (move === 'tug') return purl ? add(HAND_FRONT, PULL_FRONT, progress) : add(HAND, PULL, progress);
-  if (move === 'front') return handHome(progress);
-  if (move === 'back') return handHome(1 - progress);
+  if (move === 'front' || move === 'back') { // the yarn swings between the needles; the thumb goes nearly straight down, or up
+    const p = move === 'front' ? progress : 1 - progress, [x, y, z] = handHome(p), [a, b] = [handHome(0), handHome(1)];
+    return [lerp(x, lerp(a[0], b[0], (a[1] - y) / (a[1] - b[1])), 0.6), y, z];
+  }
   if (move === 'hook') return flatten(pulledUp(down, progress, STILL, like)[MIDDLE]); // each rung: straight up
   if (move === 'lift') return add(flatten(pulledUp(0, 1, STILL, like)[MIDDLE]), [0, LIFT, 0.5], progress);
   if (move === 'wrap') return hand(1 + progress, false, 0, purl);

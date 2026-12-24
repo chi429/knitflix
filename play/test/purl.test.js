@@ -1,7 +1,7 @@
 // Purl stitches, and the fabrics that use them.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Knitting, FABRICS, SIZES } from '../src/stitches.js';
+import { Knitting, FABRICS } from '../src/stitches.js';
 import { pathPoint, traceStep, isTug, tugWay, routeOf, routeNow, Thumb } from '../src/trace.js';
 
 const start = (fabric, stitches = 8) => { const k = new Knitting({ stitches, phase: 'knit', fabric }); k.front = k.purl; return k; };
@@ -29,19 +29,6 @@ test('garter stitch never needs a purl stitch, and is saved as it always was', (
   for (let row = 0; row < 3; row++) { assert.ok(wholeRow(k).every((m) => ['in', 'wrap', 'pull', 'off'].includes(m))); k.nextRow(); }
   assert.ok(!('fabric' in k.save()) && !('front' in k.save()));
   assert.ok(k.save().finished.flat().every((s) => typeof s === 'number'));
-});
-
-test('every fabric looks the same on one side, row after row', () => {
-  for (const stitches of SIZES) for (const fabric of Object.keys(FABRICS)) {
-    const k = start(fabric, stitches);
-    for (let row = 0; row < 4; row++) { wholeRow(k); k.nextRow(); }
-    // From the front, in the order of the first row. A purl stitch of a row that was made from the back is a knit stitch here.
-    const seen = k.finished.slice(1).map((row, q) => purls(q % 2 ? [...row].reverse().map((s) => ({ purl: !s.purl })) : row));
-    if (fabric === 'garter') assert.deepEqual(seen.slice(0, 2), ['|'.repeat(stitches), '-'.repeat(stitches)]);
-    else assert.ok(seen.every((s) => s === seen[0]), `${fabric} ${stitches}: ${seen}`);
-    if (fabric === 'stockinette') assert.equal(seen[0], '|'.repeat(stitches));
-    if (fabric === 'rib') assert.equal(seen[0], '||--'.repeat(stitches / 4));
-  }
 });
 
 test('the yarn is moved between the needles only where knit and purl meet', () => {

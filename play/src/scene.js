@@ -140,6 +140,7 @@ export class Scene {
     this.binding = 0; // 1 = the close-up for binding off
     this.lower = 0; // how far down the close-up looks, to follow a dropped stitch
     this.view = { yaw: 0, pitch: 0 }; // looking from the side, or from above
+    this.flip = 0; // 1 = a finished piece is turned over, to show its front
   }
 
   /** 'day' or 'night': the needles, and what the yarn that is not being worked fades into. */
@@ -199,11 +200,13 @@ export class Scene {
     return count;
   }
 
-  resize(width, height, centre) {
+  /** `centre`: where on the screen the stitch sits, 0 = top, 1 = bottom. `room` < 1: something covers the top, so a whole piece has to be that much smaller. */
+  resize(width, height, centre, room = 1) {
     this.renderer.setSize(width, height, false);
     setDots(4.5 * this.renderer.getPixelRatio());
     this.size = { width, height };
-    this.centre = centre; // where on the screen the stitch sits, 0 = top, 1 = bottom
+    this.centre = centre;
+    this.room = room;
   }
 
   /**
@@ -226,7 +229,7 @@ export class Scene {
       bound: binding ? Math.max(0, done - (over === undefined ? 1 : 2)) : undefined,
     }, u, { neutral: turn.neutral, angle }, pull);
 
-    this.pivot.rotation.y = angle;
+    this.pivot.rotation.y = angle + Math.PI * this.flip;
     (cast ? this.work : this.scene).add(this.free);
     placeNeedle(this.holding, p.needles.right, NEEDLE_LENGTH * smooth(0.08, 0.5, ending));
     placeHook(this.hook, p.hook);
@@ -297,12 +300,13 @@ export class Scene {
 
     // Close: the stitch being made. Far: the whole piece, held level.
     const all = Math.min(rows * ROW + 2.6, 110), length = lerp(Math.min(all, 13), all, finished); // a finished piece is shown whole
-    const fit = lerp(closeFit(close[2], aspect), Math.max((this.stitches + 3) / aspect, length + 1.6), far);
+    const fit = lerp(closeFit(close[2], aspect), Math.max((this.stitches + 3) / aspect, (length + 1.6) / this.room), far);
     const middle = needle.tip[1] + (centre - needle.tip[0]) * slope - length / 2 + 0.9;
-    const x = lerp(close[0], centre + 0.35 + slope * (length / 2 - 0.9), far), y = lerp(close[1] - this.lower, middle, far);
+    const over = Math.cos(Math.PI * this.flip); // 1 = as it was knitted, -1 = turned over, about x = 0.5
+    const x = 0.5 + (lerp(close[0], centre + 0.35 + slope * (length / 2 - 0.9), far) - 0.5) * over, y = lerp(close[1] - this.lower, middle, far);
     const distance = fit / 2 / Math.tan((this.camera.fov * Math.PI) / 360);
     this.camera.aspect = aspect;
-    this.camera.up.set(-slope * far, 1, 0).normalize();
+    this.camera.up.set(-slope * far * over, 1, 0).normalize();
     const yaw = 0.05 + this.view.yaw, pitch = 0.13 + this.view.pitch;
     this.camera.position.set(
       x + distance * Math.sin(yaw) * Math.cos(pitch), y + distance * Math.sin(pitch), distance * Math.cos(yaw) * Math.cos(pitch));

@@ -29,19 +29,24 @@ const isBehind = (move, progress, z) => (move === 'wrap' ? progress < 0.52 : mov
   : /^(in|pull|front|back)/.test(move) && z < -0.05);
 
 export class Guide {
-  constructor(svg, words) {
+  constructor(svg, words, names) {
     this.svg = svg;
-    this.words = words; // { front, back }
+    this.words = words; // where a line goes: { front, back }
+    this.names = names; // what a line is for: { in, inP, front, back }
     this.all = make('g', 'g-all', svg); // fades in by itself; the page decides whether the svg is seen at all
-    this.casing = make('path', 'g-casing', this.all);
-    this.behind = make('path', 'g-behind', this.all);
-    this.front = make('path', 'g-front', this.all);
-    this.head = make('g', 'g-head', this.all);
-    for (const cls of ['g-casing', 'g-front']) make('path', cls, this.head).setAttribute('d', 'M-7 -5.5L0 0L-7 5.5');
-    this.tag = make('text', 'g-tag', this.all);
-    this.bead = make('g', 'g-bead', this.all);
-    make('circle', 'g-dot', this.bead).setAttribute('r', 5.5);
+    this.other = this.#line(); // only when there are two ways to go on
+    this.main = this.#line();
+    this.bead = this.main.bead;
     this.routes = null;
+  }
+
+  #line() {
+    const all = make('g', 'g-line', this.all), line = { all, casing: make('path', 'g-casing', all), behind: make('path', 'g-behind', all), front: make('path', 'g-front', all), head: make('g', 'g-head', all) };
+    for (const cls of ['g-casing', 'g-front']) make('path', cls, line.head).setAttribute('d', 'M-7 -5.5L0 0L-7 5.5');
+    line.tag = make('text', 'g-tag', all);
+    line.bead = make('g', 'g-bead', all);
+    make('circle', 'g-dot', line.bead).setAttribute('r', 5.5);
+    return line;
   }
 
   /** Where each movement runs on the screen. Needed again whenever that changes. `down`, `like`: a dropped stitch, see handle(). */
@@ -66,33 +71,42 @@ export class Guide {
     return [this.#at(move, progress), ...this.routes[move].slice(Math.floor(Math.min(progress, 0.9999) * STEPS) + 1)];
   }
 
-  draw(move, progress) {
+  /** `other` = a second movement that is just as possible. Then each line says what it is for, not where it goes. */
+  draw(move, progress, other) {
     if (!this.routes) return;
+    const now = `${move} ${other}`, fresh = now !== this.move;
+    this.move = now;
+    this.#draw(this.main, move, progress, fresh, !!other);
+    if (other) this.#draw(this.other, other, 0, fresh, true);
+    if (!fresh) return;
+    this.other.all.style.display = other ? '' : 'none';
+    this.all.animate([{ opacity: 0 }, { opacity: 0, offset: 0.35 }, { opacity: 1 }], 480); // a breath between two steps
+  }
+
+  #draw(line, move, progress, fresh, named) {
     const ahead = this.#ahead(move, progress), end = ahead.at(-1);
-    this.casing.setAttribute('d', smoothLine(ahead));
+    line.casing.setAttribute('d', smoothLine(ahead));
     // Each part starts where the other stops, so the line has no gap.
     const part = (behind) => ahead.filter((p, i) => p[2] === behind || (i > 0 && ahead[i - 1][2] === behind));
-    this.behind.setAttribute('d', smoothLine(part(true)));
-    this.front.setAttribute('d', smoothLine(part(false)));
-    this.bead.style.transform = place(ahead[0]);
+    line.behind.setAttribute('d', smoothLine(part(true)));
+    line.front.setAttribute('d', smoothLine(part(false)));
+    line.bead.style.transform = place(ahead[0]);
 
-    if (move === this.move) return;
-    this.move = move;
-    this.all.animate([{ opacity: 0 }, { opacity: 0, offset: 0.35 }, { opacity: 1 }], 480); // a breath between two steps
+    if (!fresh) return;
     const route = this.routes[move];
     const from = route.findLast((p) => Math.hypot(end[0] - p[0], end[1] - p[1]) > 12) ?? route[0];
     const turn = Math.atan2(end[1] - from[1], end[0] - from[0]) * 180 / Math.PI;
-    this.head.setAttribute('transform', `translate(${at(end)}) rotate(${turn.toFixed(1)})`);
+    line.head.setAttribute('transform', `translate(${at(end)}) rotate(${turn.toFixed(1)})`);
 
-    const offset = TAG_AT[move];
-    this.tag.textContent = offset ? this.words[offset[2]] : '';
-    if (offset) this.tag.setAttribute('transform', `translate(${at([end[0] + offset[0], end[1] + offset[1]])})`);
+    const beside = named && (move === 'front' || move === 'back'), offset = beside ? [28, 0] : TAG_AT[move], spot = beside ? ahead[0] : end;
+    line.tag.textContent = offset ? named ? this.names[move] : this.words[offset[2]] : '';
+    if (offset) line.tag.setAttribute('transform', `translate(${at([Math.max(20, spot[0] + offset[0]), spot[1] + offset[1]])})`); // never off the screen
   }
 
   /** The bead runs along the line twice, smaller and paler where it goes behind. Resolves when it is done. */
   beckon(move, progress, still) {
     this.rest();
-    if (!this.routes || still) return null;
+    if (!this.routes?.[move] || still) return null;
     const ahead = this.#ahead(move, progress), last = ahead.length - 1;
     const frame = (p, offset, seen = 1) => ({ transform: `${place(p)} scale(${p[2] ? 0.75 : 1})`, opacity: seen * (p[2] ? 0.55 : 1), offset });
     this.running = this.bead.animate([

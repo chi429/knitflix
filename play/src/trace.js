@@ -43,11 +43,15 @@ const routeNext = ({ following }) => following && routeOf(following.name, follow
 const way = (x, y) => [x / Math.hypot(x, y), y / Math.hypot(x, y)];
 /** Which way the yarn is pulled: when it hangs behind the needles, or in front of them. */
 export const tugWay = (front) => (front ? way(PULL_FRONT[0], -PULL_FRONT[1]) : way(PULL[0], -PULL[1]));
+/** What can be done before a stitch, with the yarn behind the needles or in front of them: the needle goes in, or the yarn goes to the other side. */
+export const choices = (front) => (front ? { in: 'inP', carry: 'back' } : { in: 'in', carry: 'front' });
 /** After a stitch: is the thumb pulling the yarn, or starting the next stitch? Whichever way is closer: how that move begins, or where it ends. */
 export function isTug(dx, dy, work) {
-  const route = work ? routeNow(work) : 'in', { points } = PATH[route], [a, b] = [points[0], points.at(-1)], first = pathPoint(route, 0.1);
-  const tug = tugWay(work?.front), on = [way(b[0] - a[0], b[1] - a[1]), [first.dx, first.dy]];
-  return on.every(([x, y]) => dx * tug[0] + dy * tug[1] > dx * x + dy * y);
+  const tug = tugWay(work?.front);
+  return (work?.choosing ? Object.values(choices(work.front)) : [work ? routeNow(work) : 'in']).every((route) => {
+    const { points } = PATH[route], [a, b] = [points[0], points.at(-1)], first = pathPoint(route, 0.1);
+    return [way(b[0] - a[0], b[1] - a[1]), [first.dx, first.dy]].every(([x, y]) => dx * tug[0] + dy * tug[1] > dx * x + dy * y);
+  });
 }
 
 const LOOK_AHEAD = [0, 0.08, 0.16, 0.26]; // cutting a corner still counts
@@ -101,6 +105,15 @@ export function traceStep(move, progress, dx, dy, following) {
 const DECIDE = 0.3;        // stitch widths before the direction counts
 const SLIP_WAY = way(1, -0.3), SLIP_LENGTH = 1.3;
 const degrees = (x, y) => Math.atan2(y, x) * 180 / Math.PI; // 0 = right, 90 = down, 180 = left
+
+/**
+ * Reading a chart: does the thumb take the needle 'in' (to the left), or 'carry' the yarn to the other side (straight down or up)?
+ * `dx`, `dy` = the whole way of this touch. It may still turn out to be the other one, but a small wobble does not change it.
+ */
+export function heading(dx, dy, work) {
+  const angle = degrees(dx, dy), [lo, hi] = work.front ? [-126, -40] : [40, 126], sure = work.progress ? (work.carry ? 9 : -9) : 0;
+  return angle > lo - sure && angle < hi + sure ? 'carry' : 'in';
+}
 
 /** Reads one touch. `move` pushes the piece along, whichever way the thumb goes, and returns what happened. */
 export class Thumb {

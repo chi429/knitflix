@@ -55,6 +55,23 @@ svg { display: block; flex: none; }
 .where h1 { font-size: 13px; font-weight: 500; line-height: 1.2; }
 .where p { margin-top: 3px; font-size: 18px; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
 
+/* Following a chart: the same lines, on a card with the chart */
+.reading .where { padding: 10px 12px 8px; margin-top: -4px; border-radius: 18px; color: var(--ink); background: var(--field); box-shadow: 0 2px 10px rgba(43, 27, 22, 0.16); }
+.reading .where p { margin-top: 1px; }
+#chart { margin: 6px -4px 0; }
+#chart path { fill: none; stroke-linecap: round; }
+#chart .c-grid { stroke: color-mix(in srgb, var(--ink) 16%, transparent); stroke-width: 1; }
+#chart .c-made { fill: color-mix(in srgb, var(--terracotta) 24%, transparent); } /* the colour of the yarn in that row */
+#chart .c-made.odd { fill: color-mix(in srgb, var(--marigold) 38%, transparent); }
+#chart .c-sign { stroke: var(--ink); stroke-width: 2; }
+#chart .c-sign.later { stroke-opacity: 0.45; }
+#chart .c-band, #chart .c-now { fill: none; stroke: var(--ink); stroke-width: 1.5; }
+#chart .c-now { stroke: var(--terracotta); stroke-width: 3; }
+#chart .c-wrong { fill: #C8321E; stroke: var(--field); stroke-width: 1; }
+#chart .c-row { fill: var(--ink2); font: 500 11px var(--font); dominant-baseline: central; }
+#chart .c-row.on { fill: var(--ink); font-weight: 700; }
+#chart .c-arrow { fill: var(--ink); }
+
 @media (max-height: 640px) { .where { margin-top: -4px; } body:not(.lesson, .mixed) .where h1 { position: absolute; clip-path: inset(50%); } } /* short screens: just the count, and the step of the lesson or which stitch comes now */
 
 /* ── THE PANEL BELOW ── */
@@ -119,7 +136,15 @@ svg { display: block; flex: none; }
 [data-screen="knit"].can-go-back #unknit { display: flex; }
 #look[aria-pressed="true"] { background: var(--go); color: var(--go-ink); }
 #undo { left: 16px; padding: 0 16px; font-weight: 500; display: none; }
-#look:active, #undo:active, #unknit:active, #next button:active, #sizes button:active, #fabrics button:active, #learn:active, #rest:active, #shelf button:active { transform: scale(0.97); }
+@media (max-height: 700px) { /* the chart takes room: only the icons, on the side where no yarn is moved */
+  [data-screen="knit"].reading :is(#look, #unknit) { width: 44px; padding: 0; justify-content: center; }
+  [data-screen="knit"].reading #look { left: 16px; right: auto; }
+  [data-screen="knit"].reading #unknit { left: 68px; }
+  [data-screen="knit"].reading :is(#look, #unknit) span { position: absolute; clip-path: inset(50%); }
+  [data-screen="knit"].reading.looking #look { width: auto; padding: 0 16px 0 13px; }
+  [data-screen="knit"].reading.looking #look span { position: static; clip-path: none; }
+}
+#look:active, #undo:active, #unknit:active, #next button:active, #sizes button:active, #fabrics button:active, #learn:active, #charts:active, #rest:active, #shelf button:active { transform: scale(0.97); }
 .is-turning #look, .is-turning #undo { visibility: hidden; }
 .looking #moves { opacity: 0.35; }
 [data-screen="wait"] #undo:not([hidden]) { display: block; }
@@ -152,8 +177,11 @@ svg { display: block; flex: none; }
 }
 #fabrics button { min-height: 62px; gap: 3px; font-size: 14px; font-weight: 700; color: var(--ink); }
 #fabrics svg { color: var(--terracotta); }
+#fabrics .m-grid { fill: none; stroke: currentColor; stroke-width: 1; }
+#fabrics .m-dark { fill: currentColor; }
 #sizes b { font-size: 22px; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
-#learn { min-height: 44px; padding: 0 20px; border-radius: 22px; font-size: 15px; font-weight: 700; line-height: 1.1; background: var(--soft); transition: transform 0.12s; }
+#more { display: flex; justify-content: center; gap: 10px; }
+#learn, #charts { min-height: 44px; padding: 0 20px; border-radius: 22px; font-size: 15px; font-weight: 700; line-height: 1.1; background: var(--soft); transition: transform 0.12s; }
 #learn.first { background: var(--go); color: var(--go-ink); } /* until the lesson has been finished once */
 
 #rest { position: relative; z-index: 2; margin-top: -4px; min-height: 44px; padding: 0 18px; border-radius: 22px; font-size: 15px; font-weight: 700; line-height: 1.1; background: var(--soft); }

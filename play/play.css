@@ -179,6 +179,10 @@ svg { display: block; flex: none; }
 #fabrics svg { color: var(--terracotta); }
 #fabrics .m-grid { fill: none; stroke: currentColor; stroke-width: 1; }
 #fabrics .m-dark { fill: currentColor; }
+/* The charts: two rows of three, so the panel is higher */
+.charting[data-screen="start"] { --pad-h: calc(222px + var(--safe-b)); }
+.charting #fabrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.charting #fabrics button { min-height: 56px; gap: 2px; }
 #sizes b { font-size: 22px; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
 /* The yarns: a row to swipe, as wide as the screen */
 #yarns { display: flex; justify-content: safe center; gap: 8px; margin: 8px -16px; padding: 0 16px; overflow-x: auto; scrollbar-width: none; touch-action: pan-x; }

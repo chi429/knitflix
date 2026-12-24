@@ -5,7 +5,7 @@ export const TEXT = {
     show: '示範一針', inFront: '前面', behind: '後面',
     start: '新嘅一件', row: (r) => `第 ${r} 行`, casting: '起針', binding: '收針', size: (s, r) => `${s} 針 × ${r} 行`,
     ask: '起幾多針？', width: { 8: '窄', 12: '啱啱', 16: '闊', 20: '好闊' },
-    askFabric: '織咩花樣？', fabric: { garter: '起伏針', stockinette: '平針', rib: '鬆緊針', moss: '桂花針', blocks: '方格', heart: '心心', lace: '通花' },
+    askFabric: '織咩花樣？', fabric: { garter: '起伏針', stockinette: '平針', rib: '鬆緊針', moss: '桂花針', doubleMoss: '雙桂花針', blocks: '方格', diamond: '菱形', heart: '心心', lace: '通花' },
     askChart: '跟邊張圖解織？', charts: '跟圖解織',
     // The yarns: the name, and how to tell it from the others.
     askYarn: '用邊隻線？', castOn: '開始起針', fibre: {
@@ -99,7 +99,7 @@ export const TEXT = {
     show: 'Show me a stitch', inFront: 'front', behind: 'behind',
     start: 'A new piece', row: (r) => `Row ${r}`, casting: 'Cast on', binding: 'Bind off', size: (s, r) => `${s} stitches × ${r} rows`,
     ask: 'How many stitches?', width: { 8: 'narrow', 12: 'medium', 16: 'wide', 20: 'wider' },
-    askFabric: 'Which fabric?', fabric: { garter: 'Garter', stockinette: 'Stockinette', rib: 'Ribbing', moss: 'Seed stitch', blocks: 'Blocks', heart: 'Hearts', lace: 'Lace' },
+    askFabric: 'Which fabric?', fabric: { garter: 'Garter', stockinette: 'Stockinette', rib: 'Ribbing', moss: 'Seed stitch', doubleMoss: 'Double seed', blocks: 'Blocks', diamond: 'Diamonds', heart: 'Hearts', lace: 'Lace' },
     askChart: 'Which chart?', charts: 'Follow a chart',
     askYarn: 'Which yarn?', castOn: 'Cast on', fibre: {
       merino: ['Merino', 'Round and springy, it knits up evenly'], cashmere: ['Cashmere', 'Two soft plies under a short down'],

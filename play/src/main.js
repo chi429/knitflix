@@ -380,7 +380,7 @@ function toStart() {
 
 /** First how many stitches, then which fabric, then which yarn. `size` = that has been chosen; `charts` = and to follow a chart. */
 function drawStart(size, charts = false) {
-  is('picking', !!size);
+  is('charting', !!size && charts);
   $('ask').textContent = !size ? t.ask : charts ? t.askChart : t.askFabric;
   $('sizes').hidden = !!size;
   $('fabrics').hidden = !size;

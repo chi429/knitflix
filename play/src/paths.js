@@ -31,7 +31,7 @@ const DROP = 1.15;                // from a needle down to the feet of its stitc
 const DEG = Math.PI / 180;
 
 /** Ridges draw the rows together. A fabric with columns of knit stitches has taller ones. */
-const GAUGE = { garter: [0.54, 0.42], stockinette: [0.7, 0.58], rib: [0.7, 0.58], moss: [0.6, 0.48], blocks: [0.68, 0.56], heart: [0.7, 0.58], lace: [0.7, 0.58] };
+const GAUGE = { garter: [0.54, 0.42], stockinette: [0.7, 0.58], rib: [0.7, 0.58], moss: [0.6, 0.48], doubleMoss: [0.65, 0.53], blocks: [0.68, 0.56], diamond: [0.7, 0.58], heart: [0.7, 0.58], lace: [0.7, 0.58] };
 export function setFabric(name) { [ROW, LOOP] = GAUGE[name]; }
 
 const add = (a, b, t = 1) => [a[0] + b[0] * t, a[1] + b[1] * t, a[2] + b[2] * t];

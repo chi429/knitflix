@@ -32,7 +32,9 @@ function mistake(k) {
 test('every fabric looks from the front the way its chart is drawn', () => {
   const looks = {
     garter: ['||||||||', '————————'], stockinette: ['||||||||', '||||||||'], rib: ['——||——||', '——||——||'],
-    moss: ['—|—|—|—|', '|—|—|—|—'], blocks: ['————||||', '————||||', '————||||', '————||||', '||||————'],
+    moss: ['—|—|—|—|', '|—|—|—|—'], doubleMoss: ['——||——||', '——||——||', '||——||——', '||——||——', '——||——||'],
+    blocks: ['————||||', '————||||', '————||||', '————||||', '||||————'],
+    diamond: ['|||——|||', '||—||—||', '|—||||—|', '—||||||—', '—||||||—', '|—||||—|', '||—||—||', '|||——|||', '|||——|||'],
     heart: ['||||||||', '||||||||', '||||—|||', '|||———||', '||—————|', '||—————|', '|———————', '|———————', '|———|———', '||——|——|', '||||||||', '||||||||', '||||—|||'],
   };
   for (const [fabric, rows] of Object.entries(looks)) rows.forEach((look, r) => {
@@ -58,6 +60,8 @@ test('a chart repeats after an even number of rows, and says when the pattern is
     assert.ok(Array.from({ length: 24 }, (_, i) => i + 1).some(ends));
   }
   assert.deepEqual([10, 11, 12, 13, 22].map(FABRICS.heart.ends), [false, false, true, false, true]);
+  assert.deepEqual([4, 7, 8, 9, 16].map(FABRICS.diamond.ends), [false, false, true, false, true]);
+  assert.deepEqual([4, 8, 9, 10].map(FABRICS.doubleMoss.ends), [false, true, false, true], 'the other two rows as well');
 });
 
 test('hearts are in the middle, as many as there is room for', () => {
@@ -66,6 +70,16 @@ test('hearts are in the middle, as many as there is room for', () => {
   assert.equal(widest(12), '||———————|||');
   assert.equal(widest(16), '———————|———————|');
   assert.equal(widest(20), '||———————|———————|||');
+});
+
+test('diamonds are in the middle, and their lines go one stitch further in every row', () => {
+  const { at } = FABRICS.diamond, row = (r, n) => Array.from({ length: n }, (_, c) => sign(at(r, c, n))).join('');
+  assert.deepEqual(SIZES.map((n) => row(1, n)), ['|||——|||', '|||||——|||||', '|||——||||||——|||', '|||||——||||||——|||||']);
+  assert.deepEqual(SIZES.map((n) => row(4, n)), ['—||||||—', '|——||||||——|', '—||||||——||||||—', '|——||||||——||||||——|']);
+  for (const n of SIZES) for (let r = 1; r <= 16; r++) {
+    assert.equal(row(r, n), [...row(r, n)].reverse().join(''), `${n}, row ${r}: the same on both sides`);
+    for (let c = 0; c < n; c++) if (at(r, c, n)) assert.ok(c === 0 || c === n - 1 || [-1, 0, 1].some((d) => at(r + 1, c + d, n)), `${n}, row ${r}, stitch ${c}: the line goes on`);
+  }
 });
 
 test('with a chart the hands decide which stitch is made', () => {

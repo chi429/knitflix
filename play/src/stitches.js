@@ -31,7 +31,7 @@ export const MOVES = {
 };
 const YARN_OVER = ['yo']; // all in one move
 const HEART = ['...#...', '..###..', '.#####.', '.#####.', '#######', '#######', '###.###', '.##.##.']; // from the bottom up
-const DIAMOND = [[0], [-1, 1], [-2, 2], [-1, 1]]; // where the holes are in each row from the front, counted from the middle
+const HOLES = [[0], [-1, 1], [-2, 2], [-1, 1]]; // where the holes of lace are in each row from the front, counted from the middle
 /**
  * The fabrics, as a chart shows them: always seen from the front. `at(r, c, stitches)` says if a purl stitch shows
  * in row `r` (from 1, bottom up) at stitch `c` (from 0, right to left). `rows` = after how many rows it repeats.
@@ -45,13 +45,18 @@ export const FABRICS = {
   stockinette: { rows: 2, at: () => false },       // a row knitted, a row purled: smooth on this side
   rib: { rows: 2, at: (r, c) => c % 4 > 1 },       // two and two
   moss: { rows: 2, chart: true, ends: (r) => r >= 8 && r % 2 === 0, at: (r, c) => (r + c) % 2 === 0 },
+  doubleMoss: { rows: 4, chart: true, ends: (r) => r >= 8 && r % 2 === 0, at: (r, c) => (Math.floor((r - 1) / 2) + Math.floor(c / 2)) % 2 === 1 }, // two and two, for two rows
   blocks: { rows: 8, chart: true, ends: (r) => r >= 8 && r % 4 === 0, at: (r, c) => (Math.floor((r - 1) / 4) + Math.floor(c / 4)) % 2 === 1 },
+  diamond: { rows: 8, chart: true, ends: (r) => r % 8 === 0, at: (r, c, stitches) => { // a net of lines, one purl stitch wide: out by one in every row, and back in
+    const y = (r - 1) % 8, x = (c + 8 - (stitches % 8) / 2) % 8;
+    return Math.abs(x - 3.5) === Math.min(y, 7 - y) + 0.5;
+  } },
   heart: { rows: 10, chart: true, ends: (r) => r > 10 && r % 10 === 2, at: (r, c, stitches) => { // two plain rows, then as many hearts as there is room for
     const y = (r - 1) % 10 - 2, x = c - (stitches % 8) / 2;
     return y >= 0 && x >= 0 && x < stitches - (stitches % 8) && HEART[y][x % 8] === '#';
   } },
   lace: { rows: 8, chart: true, led: true, ends: (r) => r > 8 && r % 8 === 2, at: () => false, how: (r, c, stitches) => { // diamonds of holes, one on top of the other
-    const holes = r % 2 ? DIAMOND[((r - 1) / 2) % 4] : [], first = (stitches % 8) / 2;
+    const holes = r % 2 ? HOLES[((r - 1) / 2) % 4] : [], first = (stitches % 8) / 2;
     const hole = (x) => x >= 0 && x < stitches - (stitches % 8) && holes.includes((x % 8) - 4);
     return hole(c - first) ? 'yo' : hole(c - first + 1) ? 'two' : undefined;
   } },

@@ -9,6 +9,7 @@ import { outfit, underLight, areColours, BASKET, HOUSE } from './colour.js';
 import { Guide } from './guide.js';
 import { drawBackdrop } from './backdrop.js';
 import { smooth, handle, hookSide, REACH, depth } from './paths.js';
+import { NAMES } from './longtail.js';
 import { LESSON_STITCHES, PARTS, part, isNew, timeToDrop, canFinishRow } from './lesson.js';
 import { TEXT } from './text.js';
 import * as store from './store.js';
@@ -84,7 +85,7 @@ function show(k, on) {
   // The row on the needle, and the one it hangs from, are drawn as they are knitted. The rest never changes.
   const top = phase === 'done' ? -2 : -1;
   scene?.dress(LOOK.get(), k.colours);
-  scene?.reset(k.stitches, finished.slice(0, top), finished.at(top), k.parts, k.fibre);
+  scene?.reset(k.stitches, finished.slice(0, top), finished.at(top), k.parts, k.fibre, k.long);
   shown = k.total;
   turning = null;
   settle = 0; fresh = 1; pullShown = 0; tugging = false;
@@ -96,7 +97,7 @@ function show(k, on) {
   slipShown = 0;
   falling = fixing = hooking = lit = null;
   ending = phase === 'done' ? 1 : 0;
-  if (scene) scene.flip = overTo();
+  if (scene) { scene.flip = overTo(); scene.slinging = k.slinging ? 1 : 0; }
   go(on ?? (k.waiting || phase === 'ends' ? 'wait' : phase === 'done' ? 'piece' : 'knit'));
 }
 
@@ -129,7 +130,7 @@ function drawChips(move) {
   const first = work.ladder ? null : move === work.carry ? work.carry : brought?.stitch === work.done && !work.checking ? brought.name : null; // moving the yarn comes before the stitch
   const maybe = work.free && work.phase === 'knit' && !work.ladder; // the yarn has to be moved, or not: that is for you to see
   const moves = work.ladder ? work.moves : work.movesOf(move === 'tug' ? work.done - 1 : work.done);
-  const now = falling ? steps : [...(maybe ? ['yarn'] : first ? [first] : []), ...moves, ...(work.binding || work.ladder || moves[0] === 'yo' ? [] : ['tug'])];
+  const now = falling ? steps : [...(maybe ? ['yarn'] : first ? [first] : []), ...moves, ...(work.binding || work.ladder || work.slinging || moves[0] === 'yo' ? [] : ['tug'])];
   if (now.join() === steps.join()) return;
   steps = now;
   chips = steps.map((m, i) => {
@@ -231,6 +232,8 @@ function drawGuide(total) {
   const how = arrived && !(work.checking && move === 'tug') ? work.how : work.howOf(done);
   const purl = move === 'tug' ? work.front : arrived ? work.purl : isPurl(done), route = routeOf(move, purl, how);
   if (choose) { const { in: needle, carry } = choices(work.front); guide.draw(needle, 0, carry); } else guide.draw(route, progress);
+  const fingers = work.slinging && (done === 1 || done === 2) && /under|catch|fetch/.test(route); // whose are they? Only for the first loops, and while they hold still
+  guide.call(fingers ? Object.fromEntries(Object.entries(NAMES).map(([name, at]) => [name, [t[name], ...scene.project(at)]])) : {});
   drawFeel(arrived);
   if (work.choosing && !arrived && !work.progress && !demo) { shownMove = null; return; } // on the way back
   is('can-go-back', work.canGoBack && !demo && !looking && !falling && turning === null);
@@ -278,7 +281,8 @@ function drawCoach() {
   const tug = shownMove?.startsWith('tug'), choose = shownMove?.startsWith('choose');
   $('coach').textContent = job || looking || falling ? '' : demo ? t.demo
     : lesson && praised === here() ? t.learn.mended
-    : yourTurn === here() ? t.yourTurn
+    : yourTurn === here() ? (work.slinging && !work.done ? t.yourKnot : t.yourTurn)
+    : work.slinging && !work.done && !work.move ? t.tail
     : lesson && tug && part(work) === 2 && work.done === 1 ? t.learn.tug
     : tug && work.carry && !work.free ? t.bring[work.carry]
     : tug && work.how ? t.comes[work.how]
@@ -354,11 +358,11 @@ function drawPanel() {
   const { phase, row, stitches } = work;
   let title, note, main, side = null;
   if (screen === 'card') {
-    const [head, words, yes, no] = phase === 'cast' ? t.learn.cast : t.learn.drop;
+    const [head, words, yes, no] = phase !== 'cast' ? t.learn.drop : work.long ? t.learn.castLong : t.learn.cast;
     [title, note] = [head, typeof words === 'function' ? words(stitches) : words];
-    if (phase === 'cast') { main = [yes, () => { go('knit'); startDemo(); }]; side = [no, () => { store.dropWork(); toStart(); }]; }
+    if (phase === 'cast') { main = [yes, () => { go('knit'); startDemo(); if (demo) demo.undo = work.long; }]; side = [no, () => { store.dropWork(); toStart(); }]; drawWays(); }
     else { main = [yes, () => { go('knit'); startDemo(false, true); }]; side = [no, () => { practise(); go('knit'); }]; }
-  } else if (phase === 'cast') [title, note, main] = [t.castDone(stitches), lesson ? t.learn.knit : t.castNote[work.fabric] ?? t.castNoteChart, [t.firstRow, startKnitting]];
+  } else if (phase === 'cast') [title, note, main] = [t.castDone(stitches), castNote(), work.long ? [t.firstTurn, () => startTurn('knit')] : [t.firstRow, startKnitting]];
   else if (phase === 'knit') {
     const [fabric, own] = work.rowIn(row), next = work.fabricOf(row + 1), wrong = hasCard() && work.misreads(row).length; // the dots are on the chart
     [title, note, main] = [t.done(row), t[evenness(work.current)], [next !== 'stockinette' ? t.turn : work.frontAfter('knit') ? t.turnPurl : t.turnKnit, () => startTurn('knit')]];
@@ -386,6 +390,9 @@ function drawPanel() {
   mainAction = arm($('mainBtn'), main);
   sideAction = arm($('sideBtn'), side);
 }
+
+/** What to know before row 1. With a long tail there are two ends of yarn now, and only one is the right one. */
+const castNote = () => (work.long && (lesson || !(FABRICS[work.fabric].chart || FABRICS[work.fabric].how)) ? t.ballNote : lesson ? t.learn.knit : t.castNote[work.fabric] ?? t.castNoteChart);
 
 const likeChart = (k) => k.fabrics.some((name) => FABRICS[name].chart) && k.finished.every((_, r) => !k.misreads(r).length);
 
@@ -443,6 +450,7 @@ const sureNew = () => (aside?.work.hasRows ? t.sureNew : undefined);
 
 /** In the corner: another fabric, and starting over; or the way back to the piece. And in the header, the colours: not for a finished piece, nor for a sample of another fabric. */
 function drawCorner() {
+  is('picks-way', screen === 'yarn' || (screen === 'card' && work.phase === 'cast'));
   is('can-dye', ['start', 'yarn', 'knit', 'wait', 'card', 'colour'].includes(screen));
   $('dyes').setAttribute('aria-pressed', String(screen === 'colour'));
   const knitting = screen === 'knit' || screen === 'wait' || (screen === 'card' && work.phase !== 'cast'); // the lesson's first card has its own way back
@@ -570,6 +578,7 @@ function drawYarn() {
   $('ask').textContent = t.fibre[fibre][1];
   $('shelf').hidden = true;
   mark('yarns', FIBRES.indexOf(fibre));
+  drawWays();
   arm($('learn'), [aside ? t.otherFabric : t.backToStart, () => {
     show(new Knitting({ fibre, colours: work.colours }), 'start');
     if (FABRICS[fabric].own) openBook(); else drawStart(size, charts);
@@ -577,6 +586,28 @@ function drawYarn() {
   $('learn').classList.remove('first');
   arm($('charts'), [t.castOn, () => { store.set(YARN, fibre); begin(size, fabric, fibre); }, sureNew()]);
   $('charts').classList.add('first');
+}
+/** Two ways to cast on: knitted, or with a long tail. The one used last is on. */
+const WAY = 'knitflix_play_cast'; // 'long', or nothing
+const slingshot = () => store.get(WAY) === 'long';
+const ways = [...document.querySelectorAll('.ways')];
+for (const el of ways) {
+  el.setAttribute('aria-label', t.ways.ask);
+  el.append(...[['knitted', false], ['long', true]].map(([name, long]) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = t.ways[name];
+    b.onclick = () => {
+      sound.wake();
+      store.set(WAY, long ? 'long' : '');
+      if (screen === 'card' && work.long !== long) { show(new Knitting({ stitches: work.stitches, colours: work.colours, long }), 'card'); save(); } // the lesson has begun already
+      drawWays();
+    };
+    return b;
+  }));
+}
+function drawWays() {
+  for (const el of ways) [...el.children].forEach((b, i) => b.setAttribute('aria-pressed', String((i === 1) === slingshot())));
 }
 $('yarns').append(...FIBRES.map((name, i) => {
   const b = document.createElement('button');
@@ -600,9 +631,9 @@ function begin(stitches, fabric, fibre) {
   aside = null;
   endLesson(); // also one that was put aside
   ownStitches = 0;
-  show(new Knitting({ stitches, fabric, fibre, colours: work.colours }));
+  show(new Knitting({ stitches, fabric, fibre, colours: work.colours, long: slingshot() }));
   save();
-  if (store.get('knitflix_play_seen_cast') !== '1') startDemo();
+  if (work.long) helpSoon(); else if (store.get('knitflix_play_seen_cast') !== '1') startDemo();
 }
 $('sizes').append(...SIZES.map((n) => {
   const b = document.createElement('button');
@@ -707,7 +738,8 @@ function startLesson() {
   for (const m in known) delete known[m]; // show every line again
   lesson = { practised: false };
   store.set(LESSON, '1');
-  show(new Knitting({ stitches: LESSON_STITCHES, colours: lastColours() }), 'card');
+  for (const what of ['knot', 'long']) store.set(SEEN[what], ''); // and every step
+  show(new Knitting({ stitches: LESSON_STITCHES, colours: lastColours(), long: slingshot() }), 'card');
   save();
 }
 
@@ -726,16 +758,18 @@ function lessonSoon() {
 
 /**
  * The first purl stitch is shown, once the hands are still, and so are the first decrease and the first yarn over.
- * Those two are rare: the game un-knits them again, so that you make them yourself while you remember how.
+ * Those two are rare: the game un-knits them again, so that you make them yourself while you remember how. It does that with a slip knot too.
  */
-const SEEN = { purl: 'knitflix_play_seen_purl', two: 'knitflix_play_seen_two', yo: 'knitflix_play_seen_yo' };
-const isNewStitch = () => work.phase === 'knit' && !!SEEN[work.how ?? (work.purl && 'purl')] && store.get(SEEN[work.how ?? 'purl']) !== '1';
+const SEEN = { purl: 'knitflix_play_seen_purl', two: 'knitflix_play_seen_two', yo: 'knitflix_play_seen_yo', knot: 'knitflix_play_seen_knot', long: 'knitflix_play_seen_long' };
+/** Which of those is the stitch that comes now? */
+const special = () => (work.slinging ? (work.done ? 'long' : 'knot') : work.phase === 'knit' ? work.how ?? (work.purl ? 'purl' : null) : null);
+const isNewStitch = () => !!special() && store.get(SEEN[special()]) !== '1';
 let helpTimer = 0;
 function helpSoon() {
   clearTimeout(helpTimer);
   if (!isNewStitch()) return;
   helpTimer = setTimeout(() => {
-    if (screen === 'knit' && holding === false && !demo && !looking && !work.move && !work.progress && !work.ladder && isNewStitch()) { startDemo(); if (demo) demo.undo = !!work.how; }
+    if (screen === 'knit' && holding === false && !demo && !looking && !work.move && !work.progress && !work.ladder && isNewStitch()) { startDemo(); if (demo) demo.undo = !!work.how || (work.slinging && !work.done); }
   }, 700);
 }
 
@@ -808,6 +842,8 @@ function tickFrame(now) {
   scene.pull = chase(scene.pull, back, quick ? 60 : back ? 5 : 6, dt);
   const wide = work.binding && work.phase !== 'done' ? 1 : 0;
   if (scene.binding !== wide) { scene.binding = chase(scene.binding, wide, quick ? 60 : 6, dt); guide.routes = null; }
+  const sling = work.slinging && turning === null ? 1 : 0;
+  if (scene.slinging !== sling) { scene.slinging = chase(scene.slinging, sling, quick ? 60 : 5, dt); guide.routes = null; }
 
   let turn = { t: 0, neutral: settle };
   if (turning !== null) {
@@ -846,7 +882,7 @@ function tickFrame(now) {
     store.keepPiece({ id, made, data, photo, style: PHOTO_STYLE });
   }
 
-  const front = screen === 'knit' && !free && !swinging && scene.pull === 0 && scene.binding === wide && !mending.moving;
+  const front = screen === 'knit' && !free && !swinging && scene.pull === 0 && scene.binding === wide && scene.slinging === sling && !mending.moving;
   if (!guide.routes && front && turning === null) {
     guide.measure((p) => scene.project(p), typeof hooking?.job === 'number' ? work.row - 1 - hooking.job : 0, hooking?.like);
     const tag = $('feel'), button = $('look'), undo = $('unknit'), lowest = $('stage').offsetHeight - tag.offsetHeight - 12;
@@ -865,7 +901,7 @@ function tickFrame(now) {
   is('guided', front && turning === null && settle === 0 && !behind && (!lifting || reach === 1) && !busyHands()); // no line for what is done already
 
   const busy = demo || swinging || frontShown !== side || pullShown !== pullTo || shown !== target || scene.pull !== back || turning !== null || settle > 0
-    || fresh < 1 || mending.busy || scene.binding !== wide || (lifting && reach < 1) || (work.phase === 'done' && ending < 1) || scene.settling;
+    || fresh < 1 || mending.busy || scene.binding !== wide || scene.slinging !== sling || (lifting && reach < 1) || (work.phase === 'done' && ending < 1) || scene.settling;
   if (busy || holding !== false) frame = requestAnimationFrame(tickFrame);
   else sound.slide(0);
 }
@@ -1016,7 +1052,7 @@ function mistakes(dt, quick) {
 // ── THE GAME KNITS BY ITSELF ────────────────────────────────────────────────
 
 // By the length of the way, so that all of it goes at about the same speed: that of a hand that shows you how.
-const DEMO_SECONDS = { in: 1.9, inTwo: 2.1, wrap: 3.4, wrapP: 4.4, pull: 1.9, off: 1.6, place: 1.9, over: 2.6, yo: 3.3, front: 1.8, back: 1.8, tug: 1.3, hook: 1.4, lift: 1.7 }, DEMO_PAUSE = 0.9;
+const DEMO_SECONDS = { loop: 3.2, dip: 3, draw: 2, knot: 2.8, under: 1.8, catch: 1.9, fetch: 2, snug: 3, in: 1.9, inTwo: 2.1, wrap: 3.4, wrapP: 4.4, pull: 1.9, off: 1.6, place: 1.9, over: 2.6, yo: 3.3, front: 1.8, back: 1.8, tug: 1.3, hook: 1.4, lift: 1.7 }, DEMO_PAUSE = 0.9;
 const demoSeconds = (move, purl = work.purl, how = work.how) => { const route = routeOf(move, purl, how); return DEMO_SECONDS[route] ?? DEMO_SECONDS[move]; };
 const SLIP_SPEED = 1.7, SLIP_SECONDS = 2.6; // you know the first two moves by now, so only the mistake itself is slow
 const REST_SECONDS = 9;  // about how long it takes when it finishes the cast-on for you
@@ -1103,7 +1139,7 @@ function beckonLater(wait = isKnown() ? 2500 : 900) {
 
 // ── FROM ONE ROW TO THE NEXT ────────────────────────────────────────────────
 
-function startKnitting() { // after casting on: the loops are already on the left needle
+function startKnitting() { // after a knitted cast-on: the loops are already on the left needle
   if (!work.waiting || work.phase !== 'cast') return;
   work.nextRow('knit');
   shown = 0;
@@ -1114,7 +1150,7 @@ function startKnitting() { // after casting on: the loops are already on the lef
 }
 
 function startTurn(next = 'knit') {
-  if (!work.waiting || work.phase !== 'knit' || turning !== null || shown < work.end) return;
+  if (!work.waiting || !(work.phase === 'knit' || work.slinging) || turning !== null || shown < work.end) return;
   if (looking) look(false);
   turnTo = next;
   turning = 0;
@@ -1125,7 +1161,7 @@ function startTurn(next = 'knit') {
 }
 
 function finishTurn() {
-  scene.addRow(work.finished.at(-1), work.row - 1, work.current);
+  if (!work.slinging) scene.addRow(work.finished.at(-1), work.row - 1, work.current); // under a cast-on there is no row yet
   work.nextRow(turnTo);
   shown = 0;
   settle = 1;
@@ -1172,11 +1208,13 @@ function happened(events) {
       if (e.move === 'in' && work.misread) { sound.tick(0.6, 0.8); buzz(20); }
       if (e.move === 'front' || e.move === 'back') { brought = { stitch: work.done, name: e.move }; sound.tick(1.1, 0.5, wait); buzz(8); }
       if (made && SEEN[made.how ?? (purl && 'purl')]) store.set(SEEN[made.how ?? 'purl'], '1');
-      if (e.move === 'in') { sound.tick(1, 0.9, wait); buzz(8); }
-      if (e.move === 'pull') sound.tick(1.35, 0.35, wait);
-      if (['off', 'place', 'yo'].includes(e.move)) { sound.tick(0.82, 1, wait); buzz(14); }
+      if (['in', 'dip', 'under'].includes(e.move)) { sound.tick(1, 0.9, wait); buzz(8); }
+      if (['pull', 'draw', 'fetch'].includes(e.move)) sound.tick(1.35, 0.35, wait);
+      if (['off', 'place', 'yo', 'knot', 'snug'].includes(e.move)) { sound.tick(0.82, 1, wait); buzz(14); }
       if (e.move === 'over') { sound.tick(1.15, 0.7, wait); buzz(14); store.set('knitflix_play_seen_over', '1'); }
       if (e.move === 'place') store.set('knitflix_play_seen_cast', '1');
+      if (e.move === 'knot') store.set(SEEN.knot, '1');
+      if (e.move === 'snug') store.set(SEEN.long, '1');
       if (e.move === 'hook') { hooked++; sound.tick(1.25, 0.6); buzz(8); }
       if (e.move === 'lift') { sound.tick(0.82, 1); buzz(14); }
       if (work.moveName === 'over' && !demo && (store.get('knitflix_play_seen_over') !== '1' || (lesson && work.done === 1))) setTimeout(() => { if (holding === false) startDemo(); }, 500);
@@ -1236,7 +1274,7 @@ function move(x, y, now) {
   }
   if (screen === 'wait') {
     if (swiped !== null) swiped += Math.abs(px[0]);
-    if (swiped > 30 && work.phase === 'knit') startTurn('knit');
+    if (swiped > 30 && (work.phase === 'knit' || work.slinging)) startTurn('knit');
     return;
   }
   if (screen !== 'knit' || (work.moveName === 'over' && reach < 1) || busyHands()) return;
@@ -1448,8 +1486,8 @@ if (import.meta.env?.DEV) {
       for (let i = 0; i < times; i++) { cancelAnimationFrame(frame); last = performance.now() - ms; tickFrame(performance.now()); }
     },
     /** A piece with so many rows, about to start `phase`. */
-    make(stitches, rows, phase = 'knit', fabric = 'garter', fibre = 'merino') {
-      const k = new Knitting({ stitches, fabric, fibre });
+    make(stitches, rows, phase = 'knit', fabric = 'garter', fibre = 'merino', long = false) {
+      const k = new Knitting({ stitches, fabric, fibre, long });
       const whole = () => { while (!k.waiting && k.moves.length) { k.advance(1.001); if (k.checking) k.pull(0.45 + 0.3 * Math.random()); if (k.done === k.stitches) k.finishRow(); } };
       if (phase === 'cast') return k;
       whole();

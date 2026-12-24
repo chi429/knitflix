@@ -55,10 +55,10 @@ export function isTug(dx, dy, work) {
 }
 
 const LOOK_AHEAD = [0, 0.08, 0.16, 0.26]; // cutting a corner still counts
-const EASE = { wrap: 1.4, miswrap: 1.4, wrapP: 1.6, miswrapP: 1.6, yo: 1.55 }; // the wrap is a long way round, so it needs less thumb
+const EASE = { wrap: 1.4, miswrap: 1.4, wrapP: 1.6, miswrapP: 1.6, yo: 1.55, loop: 1.4, dip: 1.4, catch: 1.4, draw: 1.35, fetch: 1.35 }; // the wrap is a long way round, so it needs less thumb
 const CATCH_UP = 1.8;       // how fast a small thumb circle catches up on the curve...
 const CORNER = 7;         // ...and at a corner
-const HOOK = { pull: 0.78, pullP: 0.78 }; // from here on the needle comes round a little hook. A thumb that goes straight on finishes that too
+const HOOK = { pull: 0.78, pullP: 0.78, draw: 0.78, fetch: 0.78 }; // from here on the needle comes round a little hook. A thumb that goes straight on finishes that too
 
 /**
  * How far a small finger movement (in guide units) pushes the current move.
@@ -80,7 +80,7 @@ export function traceStep(move, progress, dx, dy, following) {
   if (progress > HOOK[move]) step = Math.max(step, along(move, HOOK[move]) * size * (EASE[move] ?? 1.2));
 
   // The thumb already points further round the curve: catch up with it.
-  if (/wrap|yo/.test(move)) {
+  if (/wrap|yo|loop|catch|dip/.test(move)) {
     for (let ahead = 0.1; ahead <= 0.4; ahead += 0.05) {
       if (progress + ahead <= 1 && along(move, progress + ahead) > 0.97) {
         step = Math.max(step, Math.min(ahead * length, size * CATCH_UP));

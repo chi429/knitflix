@@ -1,14 +1,16 @@
 // Draws the needles, the yarn and the finished fabric.
 import * as THREE from 'three';
-import { picture, finishedRow, castOnEdge, interlock, setRow, rowHeight, heightOf, high, thread, needles, needleRadius, smooth, refine, LetGo, STRIDE, ROW, TAPER } from './paths.js';
+import { longEdge } from './longtail.js';
+import { picture, finishedRow, castOnEdge, FINGER, fingerRadius, interlock, setRow, rowHeight, heightOf, high, thread, needles, needleRadius, smooth, refine, LetGo, STRIDE, ROW, TAPER } from './paths.js';
 import { SIZES, MOST } from './stitches.js';
 import { outfit, WOODS } from './colour.js';
-import { Yarn, yarnMaterials, dropMaterials, dye, fabric, setCalm, setDots, setLook } from './yarn.js';
+import { Yarn, yarnMaterials, dropMaterials, dye, fabric, setCalm, setMeeting, setDots, setLook } from './yarn.js';
 
 // Which colours: see colour.js. Rows take turns, so the loop you are making never has the colour of the loop it goes through.
 export const PHOTO_STYLE = 2; // photos from before this look are taken again when the piece is opened
 const CLOSE = [-0.3, 0.1, 4.3];     // middle and width of the close-up
 const CLOSE_BIND = [0.3, 0.0, 4.9]; // binding off happens further to the right
+const CLOSE_LONG = [-0.55, -0.1, 5.1]; // casting on with a long tail, further to the left: there are the fingers
 const lerp = (a, b, t) => a + (b - a) * t;
 const closeFit = (width, aspect) => Math.max(width / aspect, 5); // how much height the close-up shows
 
@@ -51,6 +53,16 @@ function needleShape(length) {
 }
 function needleMesh(material) {
   const mesh = new THREE.Mesh(new THREE.BufferGeometry(), material);
+  mesh.castShadow = mesh.receiveShadow = true;
+  mesh.frustumCulled = false;
+  return mesh;
+}
+
+/** A finger of the left hand, for casting on with a long tail. Its own y axis is the way it points. */
+function fingerMesh(material) {
+  const profile = [0, 0.004, 0.02, 0.05, 0.1, 0.16, 0.23, 0.3, FINGER, 0.6, 1.1].map((s) => new THREE.Vector2(fingerRadius(s), -s));
+  profile.push(new THREE.Vector2(FINGER * 1.04, -1.7), new THREE.Vector2(FINGER * 1.2, -2.6), new THREE.Vector2(FINGER * 1.24, -4), new THREE.Vector2(FINGER * 1.5, -9));
+  const mesh = new THREE.Mesh(new THREE.LatheGeometry(profile.reverse(), 32), material);
   mesh.castShadow = mesh.receiveShadow = true;
   mesh.frustumCulled = false;
   return mesh;
@@ -128,6 +140,9 @@ export class Scene {
     this.scene.add(this.free);
     this.hook = hookMesh();
     this.work.add(this.holding, this.hook);
+    this.skin = new THREE.MeshPhysicalMaterial({ roughness: 0.62, sheen: 0.4, sheenRoughness: 0.6 });
+    this.fingers = { thumb: fingerMesh(this.skin), finger: fingerMesh(this.skin) };
+    this.work.add(...Object.values(this.fingers));
 
     this.letGo = { below: new LetGo(), above: new LetGo() };
     this.rows = [];
@@ -136,6 +151,7 @@ export class Scene {
     this.useYarn('merino', SIZES[0]);
     this.pull = 0; // 0 = close to the stitch, 1 = the whole piece
     this.binding = 0; // 1 = the close-up for binding off
+    this.slinging = 0; // 1 = the one for casting on with a long tail
     this.lower = 0; // how far down the close-up looks, to follow a dropped stitch
     this.view = { yaw: 0, pitch: 0 }; // looking from the side, or from above
     this.flip = 0; // 1 = a finished piece is turned over, to show its front
@@ -144,11 +160,13 @@ export class Scene {
   /** 'day' or 'night', and the colours chosen for the yarn: everything takes its colour from those. */
   dress(look = this.look, chosen = this.chosen) {
     Object.assign(this, { look, chosen });
-    const { yarns, quiet, casting, wood, hook } = outfit(chosen, look);
+    const { yarns, quiet, casting, made, wood, hook } = outfit(chosen, look);
     this.wood.map = this.woods[wood] ??= woodTexture(wood);
     this.wood.needsUpdate = true;
     this.hook.plastic.color.set(hook);
+    this.skin.color.set(look === 'night' ? '#b9a6bd' : '#ecd9c6');
     this.casting = new THREE.Color(casting);
+    this.made = new THREE.Color(made);
     this.dyed = yarns.map((c) => new THREE.Color(c));
     this.quiet = quiet.map((c) => new THREE.Color(c));
     setLook(look, isDark(wood));
@@ -182,8 +200,9 @@ export class Scene {
   }
 
   /** A new piece, or one that was knitted before. `rows` = the rows below the one on the needle, `top` = that one. `parts`: its fabrics, see rowIn() in stitches.js. */
-  reset(stitches, rows = [], top = [], parts = [[1, 'garter']], fibre = 'merino') {
+  reset(stitches, rows = [], top = [], parts = [[1, 'garter']], fibre = 'merino', long = false) {
     this.stitches = stitches;
+    this.long = long;
     this.useYarn(fibre, stitches);
     this.parts = parts;
     setRow(parts, rows.length + 1, stitches);
@@ -222,8 +241,8 @@ export class Scene {
 
   /** The strand under the first loops. While casting on, it goes no further than the last of them. */
   #castOnEdge(loops = this.stitches) {
-    if (!this.rows.length) this.#bake(castOnEdge(this.stitches), 0);
-    else if (loops !== this.edge) this.rows[0].update(this.buffer, thread(castOnEdge(this.stitches, loops), this.buffer));
+    if (!this.rows.length) this.#bake(this.long ? longEdge(this.stitches, rowHeight(this.parts, 1, this.stitches)) : castOnEdge(this.stitches), 0);
+    else if (loops !== this.edge && !this.long) this.rows[0].update(this.buffer, thread(castOnEdge(this.stitches, loops), this.buffer));
     this.edge = loops;
   }
 
@@ -256,11 +275,11 @@ export class Scene {
    * @param dt    seconds since the last picture, in which so much of a movement was made (`step`)
    */
   draw(state, u, turn, pull = 0, dt = 0, step = 0) {
-    const { phase, done, over, ending = 0 } = state, cast = phase === 'cast', binding = !cast && phase !== 'knit';
+    const { phase, done, over, ending = 0 } = state, long = phase === 'cast' && this.long, cast = phase === 'cast' && !long, binding = phase !== 'cast' && phase !== 'knit';
     const spin = smooth(0.1, 0.92, turn.t);
     const angle = Math.PI * spin;
     setRow(this.parts, state.row, this.stitches);
-    const p = picture(cast ? { cast: true, stitches: done, done: 0, below: state.above.slice(0, done), above: [] } : {
+    const p = picture(cast ? { cast: true, stitches: done, done: 0, below: state.above.slice(0, done), above: [] } : long ? { long, stitches: this.stitches, done, above: state.above } : {
       stitches: this.stitches, done, below: state.below, above: state.above, over, ending,
       wrong: state.wrong, extra: state.extra, slip: state.slip, hook: state.hook,
       purl: state.purl, front: state.front, how: state.how, coming: state.coming, corner: this.lastPurled[state.row - 2],
@@ -271,17 +290,21 @@ export class Scene {
     (cast ? this.work : this.scene).add(this.free);
     placeNeedle(this.holding, p.needles.right, this.needle * smooth(0.08, 0.5, ending), this.needle);
     placeHook(this.hook, p.hook);
+    for (const [name, mesh] of Object.entries(this.fingers)) { mesh.visible = !!p.fingers?.there || (name === 'thumb' && !!p.fingers && p.fingers.thumb.tip[0] > -3); if (mesh.visible) placeNeedle(mesh, p.fingers[name], 0, 1); }
     if (turn.t > 0.55) placeNeedle(this.free, needles(0, 1).right, -9 * (1 - smooth(0.55, 1, turn.t)), this.needle);
+    else if (long) this.free.visible = false;
     else placeNeedle(this.free, p.needles.left, 11 * smooth(0, 0.45, turn.t) + this.needle * smooth(0, 0.3, ending), this.needle);
 
     const mine = this.dyed[state.row % 2], other = this.dyed[(state.row + 1) % 2];
-    const making = cast ? smooth(0.1, 0.7, u) * (1 - smooth(3.4, 3.95, u)) : 0;
-    const [rest, next] = [(state.row + 1) % 2, state.row % 2].map((i) => this.quiet[cast ? 0 : i]);
-    dye(this.dyes.below, cast ? this.dyed[0] : other, rest);
-    dye(this.dyes.above, cast ? new THREE.Color().lerpColors(this.dyed[0], this.casting, making) : new THREE.Color().lerpColors(other, mine, state.fresh ?? 1), next);
+    const making = cast ? smooth(0.1, 0.7, u) * (1 - smooth(3.4, 3.95, u)) : long ? (done === this.stitches ? 0 : 1) * (done === this.stitches - 1 ? 1 - smooth(3.4, 3.95, u) : 1) : 0;
+    const [rest, next] = [(state.row + 1) % 2, state.row % 2].map((i) => this.quiet[phase === 'cast' ? 0 : i]);
+    dye(this.dyes.below, phase === 'cast' ? this.dyed[0] : other, rest);
+    const above = phase === 'cast' ? new THREE.Color().lerpColors(this.dyed[0], this.casting, making) : new THREE.Color().lerpColors(other, mine, state.fresh ?? 1);
+    dye(this.dyes.above, above, long ? new THREE.Color().lerpColors(next, this.made, making) : next);
+    setMeeting(this.fibre, long ? p.seam : null, this.dyed[0], above);
     setCalm(1 - this.pull);
 
-    const both = ending > 0.05 ? [] : [p.needles.left, p.needles.right];
+    const both = ending > 0.05 ? [] : [long ? p.fingers.thumb : p.needles.left, p.needles.right];
     for (const row of ['below', 'above']) {
       const count = thread(p[row], this.buffer, turn.t ? [] : both, p.parting[row]);
       this.letGo[row].ease(this.buffer, count, p[row].length, dt, step);
@@ -294,10 +317,11 @@ export class Scene {
     this.#castOnEdge(cast ? done + smooth(3.6, 3.95, u) : this.stitches); // it reaches a new loop when that has come down
     fabric.uLeft.value.fromArray(p.hang.left);
     fabric.uRight.value.fromArray(p.hang.right);
-    fabric.uPlace.value.set(state.row % 2 ? -1 : 1, centre, p.low - this.#feet(state.row - 1));
-    fabric.uLevel.value.set(!cast && done === this.stitches ? 1 : 0, turn.neutral, ROW);
+    fabric.uPlace.value.set(long || state.row % 2 === 0 ? 1 : -1, centre, p.low - this.#feet(state.row - 1));
+    fabric.uLevel.value.set(long || (!cast && done === this.stitches) ? 1 : 0, turn.neutral, ROW);
 
     this.#aim(centre, cast ? p.needles.left : p.needles.right, state.row, ending);
+    if (long) this.rows[0].visible = false; // it is still being made
     this.renderer.render(this.scene, this.camera);
     // Only now: a yarn that was put away shares its drawing programs with the new one, and making those is slow.
     if (this.worn?.length) this.worn.splice(0).forEach(dropMaterials);
@@ -329,7 +353,7 @@ export class Scene {
   #aim(centre, needle, rows, finished) {
     const { width, height } = this.size;
     const aspect = width / height, far = this.pull;
-    const close = CLOSE.map((v, i) => lerp(v, CLOSE_BIND[i], this.binding));
+    const close = CLOSE.map((v, i) => lerp(lerp(v, CLOSE_BIND[i], this.binding), CLOSE_LONG[i], this.slinging));
     const slope = needle.dir[1] / needle.dir[0];
     // The camera tilts to hold the needle level, so let the fabric hang straight down from it.
     const lean = slope * far, base = needle.tip[1] - slope * needle.tip[0];

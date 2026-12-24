@@ -8,6 +8,7 @@ const STEPS = 28;
 const TAG_AT = {
   in: [-30, -24, 'back'], inTwo: [-30, -24, 'back'], yo: [0, -20, 'back'], wrap: [14, 32, 'front'], pull: [-66, 14, 'front'],
   inP: [-30, -24, 'front'], wrapP: [30, 26, 'front'], pullP: [-66, 14, 'back'], front: [0, 24, 'front'], back: [0, -22, 'back'],
+  under: [-30, -24, 'back'], dip: [-30, -24, 'back'], catch: [-34, 10, 'back'], fetch: [-66, 14, 'front'], draw: [-66, 14, 'front'],
 };
 
 const make = (tag, cls, parent) => {
@@ -26,7 +27,7 @@ const place = (p) => `translate(${p[0].toFixed(1)}px, ${p[1].toFixed(1)}px)`;
 
 /** Is this part of the movement behind the needles, as we look at them? */
 const isBehind = (move, progress, z) => (move === 'wrap' ? progress < 0.52 : move === 'wrapP' ? progress > 0.38 && progress < 0.66
-  : move === 'yo' ? z < 0.1 : /^(in|pull|front|back)/.test(move) && z < -0.05);
+  : move === 'yo' ? z < 0.1 : move === 'catch' ? progress > 0.4 : /^(in|pull|front|back|under|dip|fetch|draw)/.test(move) && z < -0.05);
 
 export class Guide {
   constructor(svg, words, names) {
@@ -37,6 +38,7 @@ export class Guide {
     this.other = this.#line(); // only when there are two ways to go on
     this.main = this.#line();
     this.bead = this.main.bead;
+    this.called = {}; // names of things, see call()
     this.routes = null;
   }
 
@@ -57,7 +59,7 @@ export class Guide {
         const at = handle(move, i / STEPS, down, like);
         const [x, y] = project(at);
         // Pulling the loop through ends with a tight turn up to the front: open it, so it reads as a scoop.
-        return [x + (move === 'pull' || move === 'pullP' ? 20 * Math.max(0, i / STEPS - 0.8) * 5 : 0), y, isBehind(move, i / STEPS, at[2])];
+        return [x + (/^(pull|draw|fetch)/.test(move) ? 20 * Math.max(0, i / STEPS - 0.8) * 5 : 0), y, isBehind(move, i / STEPS, at[2])];
       });
       // On a narrow phone the way round the right needle is drawn a little narrower, so that it stays on the screen.
       const xs = line.map(([x]) => x), left = Math.min(...xs), right = Math.max(...xs), fit = move === 'yo' && right > edge ? (edge - left) / (right - left) : 1;
@@ -117,6 +119,16 @@ export class Guide {
     if (offset) line.tag.setAttribute('transform', `translate(${at([Math.max(20, spot[0] + offset[0]), spot[1] + offset[1]])})`); // never off the screen
   }
 
+  /** Names of things on the picture, for as long as they are new: { name: [word, x, y] }. */
+  call(things) {
+    for (const [name, [word, x, y]] of Object.entries(things)) {
+      const el = this.called[name] ??= make('text', 'g-tag g-name', this.svg);
+      el.textContent = word;
+      el.setAttribute('transform', `translate(${at([Math.max(20, x), y])})`);
+    }
+    for (const [name, el] of Object.entries(this.called)) el.classList.toggle('on', name in things);
+  }
+
   /** The bead runs along the line twice, smaller and paler where it goes behind. Resolves when it is done. */
   beckon(move, progress, still) {
     this.rest();
@@ -126,7 +138,7 @@ export class Guide {
     this.running = this.bead.animate([
       frame(ahead[0], 0, 0), frame(ahead[0], 0.12), ...ahead.slice(1).map((p, i) => frame(p, 0.12 + 0.63 * ((i + 1) / last))),
       frame(ahead[last], 0.82), frame(ahead[last], 0.92, 0), frame(ahead[last], 1, 0),
-    ], { duration: /wrap|over|yo/.test(move) ? 2600 : 1900, iterations: 2 });
+    ], { duration: /wrap|over|yo|loop|dip/.test(move) ? 2600 : 1900, iterations: 2 });
     return this.running.finished.catch(() => null); // stopped by a touch
   }
 

@@ -123,6 +123,8 @@ body:not(.can-dye) #dyes { display: none; }
 #guide .g-casing { stroke: var(--guide-case); stroke-opacity: 0.6; stroke-width: 4.5; }
 #guide .g-front { stroke: var(--guide); stroke-width: 2; }
 #guide .g-behind { stroke: var(--guide); stroke-width: 2.4; stroke-dasharray: 0.1 6.5; }
+#guide .g-name { opacity: 0; transition: opacity 0.25s; }
+#guide .g-name.on { opacity: 1; }
 .g-tag { fill: var(--guide); stroke: var(--guide-case); stroke-width: 3.5; stroke-linejoin: round; paint-order: stroke; font: 700 13px var(--font); text-anchor: middle; dominant-baseline: central; }
 .g-bead { will-change: transform; }
 .g-dot { fill: var(--guide); stroke: var(--guide-case); stroke-width: 2; }
@@ -215,6 +217,15 @@ body:not(.can-dye) #dyes { display: none; }
 #colours :is(button, label)[aria-pressed="true"] { box-shadow: inset 0 0 0 2.5px var(--terracotta); }
 #own { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 #colours label:focus-within { outline: 2px solid var(--terracotta); outline-offset: 2px; }
+/* Two ways to cast on: beside each other in one bar */
+.ways { display: none; }
+.picks-way .ways { display: flex; justify-content: center; width: fit-content; margin: 0 auto 10px; padding: 3px; border-radius: 20px; background: var(--field); }
+.picks-way #rowEnd { z-index: 2; } /* the buttons lie above the area for dragging */
+.picks-way #rowEnd .ways { margin: 8px auto 0; }
+.ways button { position: relative; min-height: 34px; padding: 0 16px; border-radius: 17px; font-size: 14px; font-weight: 700; line-height: 1.1; color: var(--ink2); }
+.ways button::after { content: ""; position: absolute; inset: -7px 0; } /* 44px to hit */
+.ways button[aria-pressed="true"] { color: var(--ink); background: var(--paper); box-shadow: inset 0 0 0 2px var(--terracotta); }
+.picks-way { --pad-h: calc(218px + var(--safe-b)); }
 #more { display: flex; justify-content: center; gap: 10px; }
 #learn, #charts { min-height: 44px; padding: 0 20px; border-radius: 22px; font-size: 15px; font-weight: 700; line-height: 1.1; background: var(--soft); transition: transform 0.12s; }
 #learn.first, #charts.first { background: var(--go); color: var(--go-ink); } /* the lesson: until it has been finished once */
@@ -268,6 +279,8 @@ body:not([data-screen="knit"]) #show { visibility: hidden; }
   #sizes b { font-size: 19px; line-height: 1.2; }
   #fabrics button, .charting #fabrics button { min-height: 50px; border-radius: 14px; font-size: 13px; }
   .charting[data-screen="start"] { --pad-h: calc(210px + var(--safe-b)); }
+  .picks-way { --pad-h: calc(196px + var(--safe-b)); }
+  .ways button { min-height: 30px; padding: 0 14px; font-size: 13px; }
   .strip { gap: 7px; }
   .strip button { width: 68px; min-height: 50px; padding: 3px 0 5px; border-radius: 14px; font-size: 12px; }
   #patterns button { width: auto; min-width: 68px; padding: 5px 8px; white-space: nowrap; }

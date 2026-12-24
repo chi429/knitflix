@@ -2,7 +2,8 @@
 // No drawing in here, so it can be tested on its own (npm test).
 //
 // A piece goes through these phases:
-//   cast  knitted cast-on: make a loop as in knitting, but put it on the left needle
+//   cast  knitted cast-on: make a loop as in knitting, but put it on the left needle.
+//         Or with a long tail (`long`): a slip knot, then loops made on the right needle, with two fingers. See longtail.js
 //   knit  row after row, turning the work in between
 //   bind  one last row; each loop is passed over the next one and off the needle
 //   ends  one loop left, waiting for the yarn to be cut
@@ -31,6 +32,7 @@ import { fabricOf, isChart, WIDEST } from './own.js';
 
 export const MOVES = {
   cast: ['in', 'wrap', 'pull', 'place'],
+  knot: ['loop', 'dip', 'draw', 'knot'], long: ['under', 'catch', 'fetch', 'snug'], // casting on with a long tail: the slip knot, and every other loop
   knit: ['in', 'wrap', 'pull', 'off'],
   bind: ['in', 'wrap', 'pull', 'off', 'over'],
 };
@@ -117,11 +119,12 @@ const STITCH = /^(\d(?:\.\d+)?)([tdgo]?)([/+]?)(p?)$/;
 const isStitch = (s) => (typeof s === 'string' ? STITCH.test(s) && isStitch(parseFloat(s)) : typeof s === 'number' && s >= 0.5 && s <= 2);
 
 export class Knitting {
-  constructor({ stitches = 12, phase = 'cast', fabric = 'garter', fibre = 'merino', colours = null } = {}) {
+  constructor({ stitches = 12, phase = 'cast', fabric = 'garter', fibre = 'merino', colours = null, long = false } = {}) {
     this.stitches = stitches;
     this.parts = [[1, fabric]]; // see rowIn(). The last one may still have to begin
     this.fibre = fibre;
     this.colours = colours; // { main, second }, or null for those of the app: see colour.js
+    this.long = long;      // cast on with a long tail
     this.phase = phase;
     this.row = 1;          // the row being knitted; row 0 is the cast-on
     this.done = 0;         // stitches finished in this row
@@ -137,13 +140,15 @@ export class Knitting {
     this.choice = null;    // reading a chart: 'in' or 'carry', when the hands do something else than the chart says; see choose()
     this.finished = [];    // rows, each a list of stitches in the order they were made
     this.current = [];
-    if (phase === 'cast') { this.current.push({ size: 1 }); this.done = 1; } // the slip knot
+    if (phase === 'cast') { if (!long) { this.current.push({ size: 1 }); this.done = 1; } } // the slip knot; for a long tail you make it yourself
     else this.finished.push(Array.from({ length: stitches }, () => ({ size: 1 })));
   }
 
   get moves() { return this.ladder ? MENDING : this.movesOf(this.done); }
   /** The moves of stitch number `i` of this row. */
-  movesOf(i) { return this.howOf(i) === 'yo' ? YARN_OVER : MOVES[this.phase] ?? []; }
+  /** Casting on with a long tail, between two fingers. */
+  get slinging() { return this.phase === 'cast' && this.long; }
+  movesOf(i) { return this.slinging ? (i ? MOVES.long : MOVES.knot) : this.howOf(i) === 'yo' ? YARN_OVER : MOVES[this.phase] ?? []; }
   get moveName() { const { ladder } = this; return ladder ? MENDING[ladder.length ? 0 : 1] : this.carry ?? this.moves[this.move]; }
   /** The move after this one, whatever stitch it belongs to: { name, purl, how }. */
   get following() {
@@ -169,7 +174,7 @@ export class Knitting {
     return this.move || this.choice === 'in' ? this.front : this.choice === 'carry' ? !this.front : this.wanted;
   }
   /** Where the yarn is needed once the work has been turned, for a row that is knitted, or bound off. With a chart you have to find out yourself. */
-  frontAfter(phase) { return phase === 'knit' && !this.freeAt(this.row + 1) && purlAt(...this.rowIn(this.row + 1), 0, this.stitches); }
+  frontAfter(phase) { const next = this.phase === 'cast' ? 1 : this.row + 1; return phase === 'knit' && !this.freeAt(next) && purlAt(...this.rowIn(next), 0, this.stitches); }
   /** The yarn hangs on the wrong side for it: bring it to the 'front' or to the 'back' first, between the needles. */
   get carry() { return this.phase === 'knit' && !this.move && !this.waiting && this.purl !== this.front && !this.ladder ? (this.purl ? 'front' : 'back') : null; }
 
@@ -302,15 +307,19 @@ export class Knitting {
     this.move += 1;
     const { how } = this;
     if (this.move === (how === 'yo' ? 1 : 4)) {
-      this.current.push({ size: how === 'yo' ? AIRY : LOOSE, ...(this.#kind && { kind: this.#kind }), ...(how && { how }), ...(this.purl && { purl: true }) });
+      this.current.push({ size: how === 'yo' ? AIRY : this.slinging ? 1 : LOOSE, ...(this.#kind && { kind: this.#kind }), ...(how && { how }), ...(this.purl && { purl: true }) });
       this.pulled = 0; this.wraps = 1; this.wrong = false;
     }
     if (this.move === this.#length(this.done)) {
       this.move = 0;
       this.done += 1;
-      this.checking = this.phase !== 'bind' && !this.ladder && how !== 'yo'; // no pulling when the next thing to do is picking up a stitch
+      this.checking = this.phase !== 'bind' && !this.ladder && how !== 'yo' && !this.slinging; // no pulling when the next thing to do is picking up a stitch, nor with a long tail: that is its last move
       if (this.ladder) this.#takeUpSlack(1);
       events.push({ type: 'stitch' });
+      if (this.slinging && this.done === this.stitches) {
+        this.waiting = true;
+        events.push({ type: 'row', row: 0 });
+      }
       if (this.phase === 'bind' && this.done === this.stitches) {
         this.phase = 'ends';
         events.push({ type: 'ends' });
@@ -403,7 +412,7 @@ export class Knitting {
   /** Has a row been knitted? Then this piece is not thrown away without asking. */
   get hasRows() { return this.phase !== 'cast' && (this.row > 1 || this.waiting); }
 
-  get canGoBack() { return this.phase === 'knit' && !this.waiting && (this.done > 0 || this.move > 0) && !this.ladder; }
+  get canGoBack() { return (this.phase === 'knit' || this.slinging) && !this.waiting && (this.done > 0 || this.move > 0) && !this.ladder; }
   /** Un-knit: first the stitch that was begun, then the last finished one. */
   back() {
     if (!this.canGoBack) return false;
@@ -487,6 +496,7 @@ export class Knitting {
       v: 1, stitches, phase, row, done, move, checking, waiting, pulled: Math.round(pulled * 100) / 100,
       ...(this.parts.length > 1 ? { parts: this.parts.map((part) => [...part]), front: this.front } : this.fabric !== 'garter' && { fabric: this.fabric, front: this.front }),
       ...(this.fibre !== 'merino' && { fibre: this.fibre }),
+      ...(this.long && { long: true }),
       ...(this.colours && { colours: this.colours }),
       ...(this.fabrics.some(isOwn) && { own: this.fabrics.filter(isOwn).map((name) => FABRICS[name].own) }), // so it can always be read again
       ...(move > 1 && !again && (this.wrong || this.wraps > 1) ? { wraps: this.wraps, wrong: this.wrong } : {}),
@@ -497,7 +507,7 @@ export class Knitting {
   /** Returns null when the saved data cannot be a piece of knitting. */
   static load(data) {
     try {
-      const { v, stitches, phase, row, done, move, finished, current, fabric = 'garter', parts = [[1, fabric]], fibre = 'merino', colours = null, own = [] } = data;
+      const { v, stitches, phase, row, done, move, finished, current, fabric = 'garter', parts = [[1, fabric]], fibre = 'merino', colours = null, own = [], long = false } = data;
       if (!Array.isArray(own) || !own.every(isChart)) return null;
       own.forEach(learn);
       const whole = (n, lo, hi) => Number.isInteger(n) && n >= lo && n <= hi;
@@ -506,8 +516,8 @@ export class Knitting {
       const rows = { cast: 0, done: row + 1 }[phase] ?? row;
       if (!whole(row, 1, 5000) || !whole(done, 0, stitches) || finished.length !== rows || !finished.every((r) => sizes(r, stitches))) return null;
       if (!whole(move, 0, 4) || !sizes(current, move === 4 ? done + 1 : done)) return null;
-      if (phase === 'cast' && done === 0) return null;
-      const k = new Knitting({ stitches, phase, fibre, colours });
+      if (typeof long !== 'boolean' || (phase === 'cast' && done === 0 && !long)) return null;
+      const k = new Knitting({ stitches, phase, fibre, colours, long });
       Object.assign(k, {
         parts: parts.map((part) => [...part]), row, done, move, pulled: clamp(+data.pulled || 0, 0, 1), checking: !!data.checking, waiting: !!data.waiting,
         finished: finished.map(unpack), current: unpack(current),
@@ -520,7 +530,7 @@ export class Knitting {
       if (k.ladder && move) return null;
       if (k.move >= Math.max(1, k.moves.length) || (k.waiting && k.done < stitches)) return null;
       // A finished row always waits for something, or nothing could happen any more.
-      if (k.moves.length && k.done === stitches && !k.waiting) k.checking = true;
+      if (k.moves.length && k.done === stitches && !k.waiting) { if (k.slinging) k.waiting = true; else k.checking = true; }
       return k;
     } catch { return null; }
   }

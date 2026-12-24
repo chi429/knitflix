@@ -68,16 +68,18 @@ function quiet({ l, c, h }, look) {
   const to = oklch(QUIET[look]).l;
   return hex({ l: look === 'day' ? to : to + 0.8 * Math.max(0, 0.62 - l), c: Math.min(c * 0.4, 0.05), h });
 }
+/** The same for loops that were cast on with a long tail. By day they are darker yarn, and going towards cream that would turn grey. */
+const quietCasting = (casting, look, other) => { const { c, h } = oklch(casting); return look === 'day' ? hex({ l: 0.76, c: Math.min(c, 0.1), h }) : other; };
 
 /**
  * What everything is dyed for the yarn you chose, by 'day' or by 'night'. `chosen` = { main, second }, or null for the colours of
  * the app; without a `second` one, the game chooses it.
- * Returns { yarns: the two colours, quiet: what they go towards when they rest, casting: the loop being cast on, wood, hook, swatches: the yarns as they come out under the light,
+ * Returns { yarns: the two colours, quiet: what they go towards when they rest, casting: the loop being cast on, made: what that one goes towards when it rests, wood, hook, swatches: the yarns as they come out under the light,
  * note: what had to be changed: 'lighter' | 'darker' | 'apart' | null }.
  */
 export function outfit(chosen, look) {
-  const [lo, hi] = RANGE, [own] = WOOD[look];
-  if (!chosen || (chosen.main === HOUSE[0] && !chosen.second)) return { yarns: HOUSE, quiet: [QUIET[look], QUIET[look]], casting: look === 'day' ? '#7c2a19' : '#ffb48f', wood: own, hook: HOOKS[0], swatches: ['#B1492C', '#F0AE2B'], note: null };
+  const [lo, hi] = RANGE, [own] = WOOD[look], day = look === 'day';
+  if (!chosen || (chosen.main === HOUSE[0] && !chosen.second)) return { yarns: HOUSE, quiet: [QUIET[look], QUIET[look]], casting: day ? '#7c2a19' : '#ffb48f', made: quietCasting('#7c2a19', look, QUIET[look]), wood: own, hook: HOOKS[0], swatches: ['#B1492C', '#F0AE2B'], note: null };
   const a = oklch(chosen.main), asked = a.l;
   a.l = clamp(a.l, lo, hi);
   let note = a.l > asked + 0.02 ? 'lighter' : a.l < asked - 0.02 ? 'darker' : null, b;
@@ -101,7 +103,7 @@ export function outfit(chosen, look) {
   const casting = hex(look === 'day' ? { ...a, l: a.l > 0.6 ? a.l - 0.22 : a.l - 0.17 } : { ...a, l: a.l < 0.76 ? a.l + 0.2 : a.l - 0.24, c: a.c * 0.8 });
   const order = WOOD[look], wood = order.find((name) => nearest(WOODS[name], yarns) >= CLEAR) ?? order.reduce((best, name) => (nearest(WOODS[name], yarns) > nearest(WOODS[best], yarns) ? name : best));
   const hook = HOOKS.reduce((best, one) => (nearest(one, yarns) > nearest(best, yarns) + (best === HOOKS[0] ? 0.05 : 0) ? one : best));
-  return { yarns, quiet: [a, b].map((one) => quiet(one, look)), casting, wood, hook, swatches: yarns.map(underLight), note };
+  return { yarns, quiet: [a, b].map((one) => quiet(one, look)), casting, made: quietCasting(casting, look, quiet(a, look)), wood, hook, swatches: yarns.map(underLight), note };
 }
 
 /** Under the lamp of the picture a yarn comes out a little deeper than its dye. */

@@ -125,6 +125,24 @@ export function dye({ fibre, wool, fuzz, cloud, edge, hidden, pale }, colour, qu
   hidden?.color.copy(colour).lerp(WHITE, through[0]).multiplyScalar(through[1]);
 }
 
+// The two ends of one yarn, each in a colour of its own: from one into the other little by little, or it looks as if they were cut there.
+const MEET = { uMeet: { value: new THREE.Vector4() }, uMeetDye: { value: new THREE.Color() } };
+/** Where, and which two colours. Without a place they do not meet. */
+export function setMeeting(fibre, at, a, b) {
+  MEET.uMeet.value.set(...(at ?? [0, 0, 0]), at ? 1 : 0);
+  if (at) MEET.uMeetDye.value.copy(onFibre(fibre, a)).lerp(onFibre(fibre, b), 0.5);
+}
+/** Only the yarn that is being worked with: its points are where they are drawn. */
+function meeting(shader, pale = 0) {
+  Object.assign(shader.uniforms, MEET, { uMeetPale: { value: pale } });
+  shader.vertexShader = shader.vertexShader
+    .replace('#include <common>', '#include <common>\nuniform vec4 uMeet; varying float vMeet;')
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMeet = uMeet.w * (1.0 - smoothstep(0.0, 0.8, distance(position, uMeet.xyz)));');
+  shader.fragmentShader = shader.fragmentShader
+    .replace('#include <common>', '#include <common>\nvarying float vMeet; uniform vec3 uMeetDye; uniform float uMeetPale;')
+    .replace('#include <map_fragment>', 'diffuseColor.rgb = mix(diffuseColor.rgb, mix(uMeetDye, vec3(1.0), uMeetPale), vMeet);\n#include <map_fragment>');
+}
+
 let shadow;
 /** Everything one colour of yarn needs: `working` while it is on the needles, `finished` for the rows below. */
 export function yarnMaterials(colour, fibre) {
@@ -134,7 +152,7 @@ export function yarnMaterials(colour, fibre) {
       map: grain, bumpMap: grain, bumpScale: look.bump, roughness: look.rough, metalness: 0, vertexColors: true,
     });
     m.onBeforeCompile = (shader) => {
-      if (hung) hangShader(shader);
+      if (hung) hangShader(shader); else meeting(shader);
       Object.assign(shader.uniforms, { uCalm: calm, uPale: pales[+hung], uDye: paler, uFade: fade, uRim: { value: look.rim }, uCrevice: { value: look.crevice } });
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nattribute vec3 shade; varying vec3 vShade;')
@@ -182,7 +200,7 @@ export function yarnMaterials(colour, fibre) {
     fluff ??= fluffTexture();
     const m = new THREE.MeshLambertMaterial({ map: fluff, transparent: true, depthWrite: false, opacity: look.halo.alpha });
     m.onBeforeCompile = (shader) => {
-      if (hung) hangShader(shader);
+      if (hung) hangShader(shader); else meeting(shader, look.halo.pale);
       Object.assign(shader.uniforms, { uCalm: calm, uPale: pales[+hung], uDye: paler, uFade: fade, uSoft: { value: look.halo.soft } });
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nattribute float glow; varying float vGlow; varying vec3 vN, vV;')

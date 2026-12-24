@@ -21,7 +21,7 @@ test('a clock only goes forward, from the beginning of a movement to its end', (
 
 test('what you see moving is never much faster than the rest of that movement, and never stands still', () => {
   // On the screen, in stitch widths for the whole movement. The hand and the tips count in full, the yarn a little less.
-  const seen = (v) => Math.max(v.hand, v.tip, 0.7 * v.yarn, 0.45 * v.middle, 0.3 * v.end);
+  const seen = (v) => Math.max(v.hand, v.tip, 0.8 * v.thumb, 0.7 * v.yarn, 0.45 * v.middle, 0.3 * v.end);
   for (const route of Object.keys(CLOCKS)) {
     const list = speeds(route, 28).map(seen), mean = list.reduce((a, b) => a + b, 0) / list.length;
     assert.ok(Math.max(...list) < 1.45 * mean, `${route}: ${(Math.max(...list) / mean).toFixed(2)} times the average; ${TOLD}`);
@@ -53,6 +53,9 @@ const FILMS = {
   purling: [4, (t) => picture({ stitches: N, done: 5, below: even(N), above: purled(5), purl: true, front: 1 }, t)],
   'passing over': [1, (t) => picture({ stitches: N, done: 7, below: even(N), above: even(7), bound: 5, over: t }, 0)],
   'two together': [4, lace(2), 'lace'],
+  'the slip knot': [4, (t) => picture({ long: true, stitches: 6, done: 0, above: [] }, Math.min(t, 3.9999))],
+  'casting on with a long tail': [4, (t) => picture({ long: true, stitches: 6, done: 3, above: even(3) }, Math.min(t, 3.9999))],
+  'the last loop of a long tail': [4, (t) => picture({ long: true, stitches: 6, done: 5, above: even(5) }, Math.min(t, 3.9999))],
 };
 for (const [name, [length, film, fabric = 'garter']] of Object.entries(FILMS)) test(`${name}: where a needle lets go, the drawn yarn does not jump`, () => {
   setFabric(fabric);

@@ -7,6 +7,13 @@ export const TEXT = {
     ask: '起幾多針？', width: { 8: '窄', 12: '啱啱', 16: '闊', 20: '好闊' },
     askFabric: '織咩花樣？', fabric: { garter: '起伏針', stockinette: '平針', rib: '鬆緊針', moss: '桂花針', blocks: '方格', heart: '心心' },
     askChart: '跟邊張圖解織？', charts: '跟圖解織',
+    // The yarns: the name, and how to tell it from the others.
+    askYarn: '用邊隻線？', castOn: '開始起針', fibre: {
+      merino: ['美麗諾', '線身圓潤有彈性，織出嚟好勻'], cashmere: ['喀什米爾', '兩股鬆捻，面有層短絨'],
+      cotton: ['棉線', '捻得緊又滑身，每股線都數得清'], linen: ['亞麻', '粗幼不一，硬身，織片好通透'],
+      alpaca: ['羊駝絨', '捻得鬆，絲滑長毛貼住線身'], mohair: ['馬海毛', '線芯好幼，四圍係蓬鬆長毛'],
+      acrylic: ['腈綸', '每股都飽滿均勻，有少少膠光'], angora: ['安哥拉', '兔毛又短又密，蓬到遮住線圈'],
+    },
     knit: '下針 |', purl: '上針 —', // the signs that charts use, as in the app
     // Following a chart. A row is knitted from the front or from the back.
     side: { front: '正面行 ←', back: '底面行 →' }, yarn: '撥線？',
@@ -85,6 +92,12 @@ export const TEXT = {
     ask: 'How many stitches?', width: { 8: 'narrow', 12: 'medium', 16: 'wide', 20: 'wider' },
     askFabric: 'Which fabric?', fabric: { garter: 'Garter', stockinette: 'Stockinette', rib: 'Ribbing', moss: 'Seed stitch', blocks: 'Blocks', heart: 'Hearts' },
     askChart: 'Which chart?', charts: 'Follow a chart',
+    askYarn: 'Which yarn?', castOn: 'Cast on', fibre: {
+      merino: ['Merino', 'Round and springy, it knits up evenly'], cashmere: ['Cashmere', 'Two soft plies under a short down'],
+      cotton: ['Cotton', 'Smooth and tight: every ply shows'], linen: ['Linen', 'Thick and thin, crisp and see-through'],
+      alpaca: ['Alpaca', 'Silky long hairs along a loose twist'], mohair: ['Mohair', 'A thin core in a cloud of long hair'],
+      acrylic: ['Acrylic', 'Plump, even plies with a plastic shine'], angora: ['Angora', 'Dense fluff that hides the stitches'],
+    },
     knit: 'knit |', purl: 'purl —',
     side: { front: 'front row ←', back: 'back row →' }, yarn: 'Yarn?',
     read: { front: 'Look at the ringed square: knit |, purl —', back: 'On the back, swap them: purl |, knit —' },

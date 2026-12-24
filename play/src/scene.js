@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { picture, finishedRow, interlock, setFabric, thread, needles, needleRadius, smooth, refine, STRIDE, ROW, TAPER } from './paths.js';
 import { SIZES } from './stitches.js';
-import { Yarn, yarnMaterials, dye, fabric, setCalm, setDots, setLook } from './yarn.js';
+import { Yarn, yarnMaterials, dropMaterials, dye, fabric, setCalm, setDots, setLook } from './yarn.js';
 
 // Rows take turns, so the loop you are making never has the colour of the loop it goes through.
 // Terracotta is the app's yarn for rows knitted by day, marigold for rows knitted by night: 日織夜織.
@@ -126,16 +126,11 @@ export class Scene {
     this.hook = hookMesh();
     this.work.add(this.holding, this.hook);
 
-    this.materials = COLOURS.map((c) => yarnMaterials(c).finished);
-    const worn = COLOURS.map((c) => yarnMaterials(c).working);
-    const max = Math.ceil(Math.max(...SIZES) * 58 + 340);
-    this.buffer = new Float32Array(max * STRIDE);
-    this.finer = new Float32Array(max * STRIDE);
-    this.below = new Yarn(max, worn[0], 10);
-    this.above = new Yarn(max, worn[1], 10);
-    this.work.add(this.below, this.above);
-    this.dyes = { below: worn[0], above: worn[1] };
+    this.max = Math.ceil(Math.max(...SIZES) * 58 + 340);
+    this.buffer = new Float32Array(this.max * STRIDE);
+    this.finer = new Float32Array(this.max * STRIDE);
     this.rows = [];
+    this.useYarn('merino');
     this.pull = 0; // 0 = close to the stitch, 1 = the whole piece
     this.binding = 0; // 1 = the close-up for binding off
     this.lower = 0; // how far down the close-up looks, to follow a dropped stitch
@@ -150,9 +145,26 @@ export class Scene {
     setLook(look);
   }
 
+  /** Take another fibre from the basket: everything made of yarn is drawn anew. */
+  useYarn(fibre) {
+    if (fibre === this.fibre) return;
+    this.fibre = fibre;
+    (this.worn ??= []).push(...(this.sets ?? []));
+    for (const yarn of [this.below, this.above, ...this.rows]) if (yarn) { this.work.remove(yarn); yarn.dispose(); }
+    this.rows = [];
+    this.sets = COLOURS.map((c) => yarnMaterials(c, fibre));
+    this.materials = this.sets.map((s) => s.finished);
+    const [below, above] = this.sets.map((s) => s.working);
+    this.below = new Yarn(this.max, below, 10);
+    this.above = new Yarn(this.max, above, 10);
+    this.work.add(this.below, this.above);
+    this.dyes = { below, above };
+  }
+
   /** A new piece, or one that was knitted before. `rows` = the rows below the one on the needle, `top` = that one. */
-  reset(stitches, rows = [], top = [], kind = 'garter') {
+  reset(stitches, rows = [], top = [], kind = 'garter', fibre = 'merino') {
     this.stitches = stitches;
+    this.useYarn(fibre);
     setFabric(kind);
     for (const row of this.rows) { this.work.remove(row); row.dispose(); }
     this.rows = [];
@@ -259,6 +271,8 @@ export class Scene {
 
     this.#aim(centre, cast ? p.needles.left : p.needles.right, state.row, ending);
     this.renderer.render(this.scene, this.camera);
+    // Only now: a yarn that was put away shares its drawing programs with the new one, and making those is slow.
+    if (this.worn?.length) this.worn.splice(0).forEach(dropMaterials);
   }
 
   /** A small square picture of the whole piece. Only right after draw(). */

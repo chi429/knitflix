@@ -1,11 +1,11 @@
-// Turns a line of samples into woollen yarn: three twisted plies plus loose fibres.
+// Turns a line of samples into yarn: twisted plies, loose hairs, and a soft cloud round the fluffy ones.
+// What each fibre is like is in fibres.js.
 import * as THREE from 'three';
 import { BEND, STRIDE, strength } from './paths.js';
+import { YARNS, sparser } from './fibres.js';
 
-const PLIES = 3;
-const PLY_OFFSET = 0.09, PLY_RADIUS = 0.108;
-const TWIST = (2 * Math.PI) / 1.15;             // one full twist every 1.15 stitch widths
-const HAIRS = 3;                                // loose fibres per sample
+const HAIR_POINTS = 6, HAIR_FADE = [1, 0.7, 0.7, 0.45, 0.45, 0]; // three straight bits, paler towards the end
+const HALO_SIDES = 8;
 
 /** Uniforms shared by all the finished rows: they hang from the needles together. */
 export const fabric = {
@@ -48,7 +48,7 @@ function hangShader(shader) {
     .replace('#include <begin_vertex>', 'vec3 transformed = hang(position);');
 }
 
-function fibreTexture() {
+function grainTexture({ count, contrast, lift: slant, width }) {
   const c = document.createElement('canvas');
   c.width = 512; c.height = 128;
   const g = c.getContext('2d');
@@ -56,11 +56,11 @@ function fibreTexture() {
   g.fillRect(0, 0, c.width, c.height);
   let seed = 7;
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  for (let i = 0; i < 900; i++) {
-    const x = rnd() * c.width, y = rnd() * c.height, len = 60 + rnd() * 170, lift = (rnd() - 0.35) * 34;
+  for (let i = 0; i < count; i++) {
+    const x = rnd() * c.width, y = rnd() * c.height, len = 60 + rnd() * 170, lift = (rnd() - 0.35) * slant;
     const v = Math.round(rnd() < 0.5 ? 120 + rnd() * 60 : 225 + rnd() * 30);
-    g.strokeStyle = `rgba(${v},${v},${v},${0.25 + rnd() * 0.4})`;
-    g.lineWidth = 0.6 + rnd() * 1.5;
+    g.strokeStyle = `rgba(${v},${v},${v},${Math.min(1, (0.25 + rnd() * 0.4) * contrast)})`;
+    g.lineWidth = (0.6 + rnd() * 1.5) * width;
     for (const dx of [0, -c.width]) for (const dy of [-c.height, 0, c.height]) {
       g.beginPath();
       g.moveTo(x + dx, y + dy);
@@ -73,39 +73,73 @@ function fibreTexture() {
   t.anisotropy = 4;
   return t;
 }
+/** Fine curled hairs with nothing between them: the cloud round mohair and angora. */
+function fluffTexture() {
+  const c = document.createElement('canvas'), n = c.width = c.height = 512;
+  const g = c.getContext('2d');
+  g.fillStyle = '#000';
+  g.fillRect(0, 0, n, n);
+  let seed = 11;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 1500; i++) {
+    const x = rnd() * n, y = rnd() * n, a = rnd() * 2 * Math.PI, len = 30 + rnd() * 90, bend = (rnd() - 0.5) * 60;
+    const ex = Math.cos(a) * len, ey = Math.sin(a) * len, mx = ex / 2 - Math.sin(a) * bend, my = ey / 2 + Math.cos(a) * bend;
+    g.strokeStyle = `rgba(255,255,255,${0.15 + rnd() * 0.5})`;
+    g.lineWidth = 0.7 + rnd() * 1.1;
+    for (const dx of [-n, 0, n]) for (const dy of [-n, 0, n]) {
+      if (x + dx < -150 || x + dx > n + 150 || y + dy < -150 || y + dy > n + 150) continue;
+      g.beginPath();
+      g.moveTo(x + dx, y + dy);
+      g.quadraticCurveTo(x + dx + mx, y + dy + my, x + dx + ex, y + dy + ey);
+      g.stroke();
+    }
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = 4;
+  return t;
+}
+let fluff;
+const grains = {}; // one picture for each fibre, made when it is needed
+const grainOf = (fibre) => (grains[fibre] ??= grainTexture(YARNS[fibre].grain));
+
+const WHITE = new THREE.Color('#ffffff');
+/** The colour that a dye gives on this fibre. */
+const onFibre = (fibre, colour) => { const [tint, much] = YARNS[fibre].tint; return new THREE.Color(colour).lerp(new THREE.Color(tint), much); };
 
 /** Dye yarn that is being worked with. `colour` is a THREE.Color. */
-export function dye({ wool, fuzz, edge, hidden }, colour) {
-  wool.color.copy(colour);
-  fuzz.color.copy(colour).lerp(WHITE, 0.45);
-  edge.color.copy(colour).multiplyScalar(0.2);
-  hidden.color.copy(colour).lerp(WHITE, through[0]).multiplyScalar(through[1]);
+export function dye({ fibre, wool, fuzz, cloud, edge, hidden }, colour) {
+  const { hair, halo } = YARNS[fibre];
+  wool.color.copy(onFibre(fibre, colour));
+  fuzz?.color.copy(wool.color).lerp(WHITE, hair.pale);
+  cloud?.color.copy(wool.color).lerp(WHITE, halo.pale);
+  edge?.color.copy(colour).multiplyScalar(0.2);
+  hidden?.color.copy(colour).lerp(WHITE, through[0]).multiplyScalar(through[1]);
 }
-const WHITE = new THREE.Color('#ffffff');
 
-let fibres, shadow;
-export function yarnMaterials(colour) {
-  fibres ??= fibreTexture();
+let shadow;
+/** Everything one colour of yarn needs: `working` while it is on the needles, `finished` for the rows below. */
+export function yarnMaterials(colour, fibre) {
+  const look = YARNS[fibre], grain = grainOf(fibre);
   const wool = (hung) => {
     const m = new THREE.MeshStandardMaterial({
-      color: colour, map: fibres, bumpMap: fibres, bumpScale: 1.6, roughness: 0.95, metalness: 0, vertexColors: true,
+      map: grain, bumpMap: grain, bumpScale: look.bump, roughness: look.rough, metalness: 0, vertexColors: true,
     });
     m.onBeforeCompile = (shader) => {
       if (hung) hangShader(shader);
-      shader.uniforms.uCalm = calm;
-      Object.assign(shader.uniforms, { uPale: pale, uFade: fade });
+      Object.assign(shader.uniforms, { uCalm: calm, uPale: pale, uFade: fade, uRim: { value: look.rim }, uCrevice: { value: look.crevice } });
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nattribute vec3 shade; varying vec3 vShade;')
         .replace('#include <uv_vertex>', `#include <uv_vertex>\nvShade = vec3(shade.x, shade.y${hung ? ' * uPlace.x' : ''}, shade.z);`);
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vShade; uniform float uCalm, uFade; uniform vec3 uPale;')
+        .replace('#include <common>', '#include <common>\nvarying vec3 vShade; uniform float uCalm, uFade, uRim, uCrevice; uniform vec3 uPale;')
         .replace('#include <color_fragment>', `#include <color_fragment>
-          float crevice = smoothstep(0.0, 0.75, vShade.x);
+          float crevice = 1.0 - (1.0 - smoothstep(0.0, 0.75, vShade.x)) * uCrevice;
           float front = smoothstep(-0.30, 0.16, vShade.y);
-          diffuseColor.rgb *= mix(vec3(0.50, 0.33, 0.30), vec3(1.0), crevice * mix(mix(0.5, 0.86, clamp(vShade.z, 0.0, 1.0)), 1.0, front));`)
+          diffuseColor.rgb *= max(vec3(0.0), mix(vec3(0.50, 0.33, 0.30), vec3(1.0), crevice * mix(mix(0.5, 0.86, clamp(vShade.z, 0.0, 1.0)), 1.0, front)));`)
         .replace('#include <opaque_fragment>', `
           float rim = pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 2.2);
-          outgoingLight += diffuseColor.rgb * rim * 0.42; // light caught in the fuzz
+          outgoingLight += diffuseColor.rgb * rim * uRim; // light caught in the fuzz
           float calm = uCalm * (1.0 - clamp(vShade.z, 0.0, 1.0));
           outgoingLight = mix(outgoingLight, uPale, calm * uFade * ${hung ? '0.5' : '0.34'});
           #include <opaque_fragment>`);
@@ -114,20 +148,59 @@ export function yarnMaterials(colour) {
     return m;
   };
   const fuzz = (hung) => {
-    const m = new THREE.LineBasicMaterial({ color: new THREE.Color(colour).lerp(new THREE.Color('#ffffff'), 0.45), vertexColors: true, transparent: true, depthWrite: false });
-    if (hung) m.onBeforeCompile = hangShader;
+    if (!look.hair) return null;
+    const m = new THREE.LineBasicMaterial({ transparent: true, depthWrite: false, opacity: look.hair.alpha });
+    m.onBeforeCompile = (shader) => {
+      if (hung) hangShader(shader);
+      Object.assign(shader.uniforms, { uCalm: calm, uPale: pale, uFade: fade });
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute vec4 wisp; varying vec4 vWisp;')
+        .replace('#include <project_vertex>', '#include <project_vertex>\nvWisp = wisp;');
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying vec4 vWisp; uniform float uCalm, uFade; uniform vec3 uPale;')
+        .replace('#include <color_fragment>', `#include <color_fragment>
+          float calm = uCalm * (1.0 - vWisp.y);
+          diffuseColor.rgb = mix(diffuseColor.rgb, uPale, calm * uFade * ${hung ? '0.5' : '0.34'});
+          diffuseColor.a *= vWisp.x;`);
+    };
     m.customProgramCacheKey = () => `fuzz-${hung}`;
+    return m;
+  };
+  /** Thickest in the middle of the thread, and gone at the edge: no outline, just softness. */
+  const cloud = (hung) => {
+    if (!look.halo) return null;
+    fluff ??= fluffTexture();
+    const m = new THREE.MeshLambertMaterial({ map: fluff, transparent: true, depthWrite: false, opacity: look.halo.alpha });
+    m.onBeforeCompile = (shader) => {
+      if (hung) hangShader(shader);
+      Object.assign(shader.uniforms, { uCalm: calm, uPale: pale, uFade: fade, uSoft: { value: look.halo.soft } });
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute float glow; varying float vGlow; varying vec3 vN, vV;')
+        .replace('#include <project_vertex>', '#include <project_vertex>\nvGlow = glow; vN = transformedNormal; vV = -mvPosition.xyz;');
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying float vGlow; varying vec3 vN, vV; uniform float uCalm, uFade, uSoft; uniform vec3 uPale;')
+        .replace('#include <map_fragment>', 'float wisps = texture2D(map, vMapUv).r + 0.6 * texture2D(map, vMapUv * 0.61 + 0.37).r;')
+        .replace('#include <opaque_fragment>', `
+          float facing = saturate(dot(normalize(vN), normalize(vV)));
+          diffuseColor.a *= pow(facing, uSoft) * min(1.2, 0.14 + wisps * 1.3) * mix(1.0, 0.55, vGlow); // thinner where you work
+          outgoingLight = mix(outgoingLight, uPale, uCalm * (1.0 - vGlow) * uFade * ${hung ? '0.5' : '0.34'});
+          #include <opaque_fragment>`);
+    };
+    m.customProgramCacheKey = () => `cloud-${hung}`;
     return m;
   };
   if (!shadow) {
     shadow = new THREE.MeshDepthMaterial();
-    shadow.onBeforeCompile = hangShader;
+    shadow.onBeforeCompile = (shader) => hangShader(shader);
     shadow.customProgramCacheKey = () => 'hung-shadow';
   }
-  return {
-    working: { wool: wool(false), fuzz: fuzz(false), edge: edge(colour), hidden: hidden(colour) },
-    finished: { wool: wool(true), fuzz: fuzz(true), shadow },
-  };
+  const working = { fibre, wool: wool(false), fuzz: fuzz(false), cloud: cloud(false), edge: edge(colour), hidden: hidden(colour) };
+  const finished = { fibre, wool: wool(true), fuzz: fuzz(true), cloud: cloud(true), shadow };
+  for (const set of [working, finished]) dye(set, new THREE.Color(colour));
+  return { working, finished };
+}
+export function dropMaterials({ working, finished }) {
+  for (const m of [working.wool, working.fuzz, working.cloud, working.edge, working.hidden, finished.wool, finished.fuzz, finished.cloud]) m?.dispose();
 }
 
 const active = (shader, body) => {
@@ -169,72 +242,89 @@ function hidden(colour) {
 
 const hash = (n) => { const s = Math.sin(n * 127.1) * 43758.5453; return s - Math.floor(s); };
 
+/** Smooth noise along the thread, 0..1. */
+const wander = (x, seed) => { const i = Math.floor(x), t = x - i, w = t * t * (3 - 2 * t); return hash(i + seed) * (1 - w) + hash(i + 1 + seed) * w; };
+
 export class Yarn extends THREE.Group {
-  constructor(max, { wool, fuzz, shadow, edge, hidden }, sides = 6) {
+  constructor(max, { fibre, wool, fuzz, cloud, shadow, edge, hidden }, sides = YARNS[fibre].plies > 3 ? 5 : 6) {
     super();
+    const look = this.look = YARNS[fibre], { plies: PLIES } = look;
     const SIDES = this.sides = sides, RING = SIDES + 1; // one extra vertex closes the texture seam
-    this.circle = Array.from({ length: RING }, (_, k) => [Math.cos((k / SIDES) * 2 * Math.PI), Math.sin((k / SIDES) * 2 * Math.PI)]);
+    const ringOf = (n) => Array.from({ length: n + 1 }, (_, k) => [Math.cos((k / n) * 2 * Math.PI), Math.sin((k / n) * 2 * Math.PI)]);
+    this.circle = ringOf(SIDES);
+    this.hairs = look.hair ? (shadow ? sparser(look.hair.count) : look.hair.count) : 0;
     this.renderOrder = 1; // after the needles
     this.max = max;
-    const verts = max * PLIES * RING;
-    const attr = (size, count = verts) => new THREE.BufferAttribute(new Float32Array(count * size), size);
-    const g = this.surface = new THREE.BufferGeometry();
-    g.setAttribute('position', attr(3));
-    g.setAttribute('normal', attr(3));
-    g.setAttribute('uv', attr(2));
-    g.setAttribute('shade', attr(3));
-    const tint = attr(3);
-    const index = new Uint32Array((max - 1) * PLIES * SIDES * 6);
+    const attr = (size, count) => new THREE.BufferAttribute(new Float32Array(count * size), size);
+    /** An empty tube for `threads` side by side. */
+    const tube = (threads, n) => {
+      const g = new THREE.BufferGeometry(), ring = n + 1, count = max * threads * ring;
+      for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2]]) g.setAttribute(name, attr(size, count));
+      const index = new Uint32Array((max - 1) * threads * n * 6);
+      for (let i = 0, at = 0; i < max - 1; i++) for (let p = 0; p < threads; p++) for (let k = 0; k < n; k++) {
+        const a = (i * threads + p) * ring + k, b = a + threads * ring;
+        index.set([a, a + 1, b, b, a + 1, b + 1], at);
+        at += 6;
+      }
+      g.setIndex(new THREE.BufferAttribute(index, 1));
+      return g;
+    };
+    const verts = max * PLIES * RING, g = this.surface = tube(PLIES, SIDES), tint = attr(3, verts);
+    g.setAttribute('shade', attr(3, verts));
     for (let i = 0, v = 0; i < max; i++) for (let p = 0; p < PLIES; p++) for (let k = 0; k < RING; k++, v++) {
-      const t = [1, 0.93, 1.06][p];
+      const t = look.plyTint[p];
       tint.setXYZ(v, t, t * (p === 1 ? 0.97 : 1), t);
     }
-    for (let i = 0, n = 0; i < max - 1; i++) for (let p = 0; p < PLIES; p++) for (let k = 0; k < SIDES; k++) {
-      const a = (i * PLIES + p) * RING + k, b = a + PLIES * RING;
-      index.set([a, a + 1, b, b, a + 1, b + 1], n);
-      n += 6;
-    }
     g.setAttribute('color', tint);
-    g.setIndex(new THREE.BufferAttribute(index, 1));
     const mesh = new THREE.Mesh(g, wool);
     mesh.castShadow = mesh.receiveShadow = true;
-    mesh.frustumCulled = false;
     if (shadow) mesh.customDepthMaterial = shadow;
     mesh.renderOrder = 2;
     const extra = [hidden, edge].map((material, i) => {
       if (!material) return null;
       const m = new THREE.Mesh(g, material);
       m.renderOrder = i;
-      m.frustumCulled = false;
       return m;
     }).filter(Boolean);
-    this.parts = { mesh, extra };
+    this.add(...extra, mesh);
 
-    const h = this.hair = new THREE.BufferGeometry();
-    const ends = max * HAIRS * 4;
-    h.setAttribute('position', attr(3, ends));
-    const fade = attr(4, ends);
-    for (let i = 0; i < ends; i++) fade.setXYZW(i, 1, 1, 1, [0.5, 0.32, 0.32, 0][i % 4]);
-    h.setAttribute('color', fade);
-    const lines = new THREE.LineSegments(h, fuzz);
-    lines.frustumCulled = false;
-    this.add(...extra, mesh, lines);
-    this.parts.lines = lines;
+    if (cloud) {
+      const c = this.halo = tube(1, HALO_SIDES);
+      c.setAttribute('glow', attr(1, max * (HALO_SIDES + 1)));
+      this.haloCircle = ringOf(HALO_SIDES);
+      const m = new THREE.Mesh(c, cloud);
+      m.renderOrder = 3;
+      this.add(m);
+    }
+    if (this.hairs) {
+      const h = this.hair = new THREE.BufferGeometry(), ends = max * this.hairs * HAIR_POINTS;
+      h.setAttribute('position', attr(3, ends));
+      const wisp = new THREE.BufferAttribute(new Uint8Array(ends * 4), 4, true); // how much is left of it here, and is it being worked with?
+      for (let i = 0; i < ends; i++) wisp.array[i * 4] = HAIR_FADE[i % HAIR_POINTS] * 255;
+      h.setAttribute('wisp', wisp);
+      const lines = new THREE.LineSegments(h, fuzz);
+      lines.renderOrder = 4;
+      this.add(lines);
+    }
+    for (const part of this.children) part.frustumCulled = false;
   }
 
   /** Leave out the first samples. */
   startAt(sample) {
-    const n = this.count, a = Math.max(0, Math.min(n - 1, sample));
-    this.surface.setDrawRange(a * PLIES * this.sides * 6, Math.max(0, n - 1 - a) * PLIES * this.sides * 6);
-    this.hair.setDrawRange(a * HAIRS * 4, (n - a) * HAIRS * 4);
+    const n = this.count, a = Math.max(0, Math.min(n - 1, sample)), rest = Math.max(0, n - 1 - a), { plies } = this.look;
+    this.surface.setDrawRange(a * plies * this.sides * 6, rest * plies * this.sides * 6);
+    this.halo?.setDrawRange(a * HALO_SIDES * 6, rest * HALO_SIDES * 6);
+    this.hair?.setDrawRange(a * this.hairs * HAIR_POINTS, (n - a) * this.hairs * HAIR_POINTS);
   }
 
   /** samples: x, y, z, depth, focus for each point, along the yarn. */
   update(samples, count) {
-    const n = Math.min(count, this.max), SIDES = this.sides, RING = SIDES + 1, circle = this.circle;
+    const n = Math.min(count, this.max), SIDES = this.sides, RING = SIDES + 1, { circle, look, hairs: HAIRS } = this;
+    const { plies: PLIES, slub, hair, halo } = look, TWIST = (2 * Math.PI) / look.twist, thick = look.offset + look.radius;
     const { position, normal, uv, shade } = this.surface.attributes;
-    const [P, N, U, S, H] = [position.array, normal.array, uv.array, shade.array, this.hair.attributes.position.array];
-    let nx = 0, ny = 0, nz = 1, arc = 0, v = 0, h = 0;
+    const [P, N, U, S] = [position.array, normal.array, uv.array, shade.array];
+    const H = this.hair?.attributes.position.array, W = this.hair?.attributes.wisp.array, C = this.halo?.attributes;
+    let nx = 0, ny = 0, nz = 1, arc = 0, v = 0, h = 0, cv = 0;
     for (let i = 0; i < n; i++) {
       const o = i * STRIDE, a = Math.max(0, i - 1) * STRIDE, b = Math.min(n - 1, i + 1) * STRIDE;
       const x = samples[o], y = samples[o + 1], z = samples[o + 2], depth = samples[o + 3], focus = strength(samples[o + 4]);
@@ -250,7 +340,8 @@ export class Yarn extends THREE.Group {
       const bx = ty * nz - tz * ny, by = tz * nx - tx * nz, bz = tx * ny - ty * nx;
 
       const end = Math.min(1, 0.15 + Math.min(i, n - 1 - i) * 0.3); // closes the cut ends
-      const offset = PLY_OFFSET * end, radius = PLY_RADIUS * end;
+      const uneven = slub ? 1 + slub * (1.7 * wander(arc * 1.3, 5) ** 2 + 0.5 * wander(arc * 4, 9) - 0.75) : 1;
+      const offset = look.offset * end * uneven, radius = look.radius * end * uneven;
       for (let p = 0; p < PLIES; p++) {
         const turn = (p / PLIES) * 2 * Math.PI + arc * TWIST;
         const c = Math.cos(turn), s = Math.sin(turn);
@@ -267,24 +358,36 @@ export class Yarn extends THREE.Group {
           S[v * 3] = 0.5 + 0.5 * cf; S[v * 3 + 1] = depth; S[v * 3 + 2] = focus;
         }
       }
+      if (halo) for (let k = 0; k <= HALO_SIDES; k++, cv++) {
+        const [cf, sf] = this.haloCircle[k], away = halo.radius * end * (0.85 + 0.3 * wander(arc * 3, 3));
+        const dx = cf * nx + sf * bx, dy = cf * ny + sf * by, dz = cf * nz + sf * bz;
+        C.position.setXYZ(cv, x + dx * away, y + dy * away, z + dz * away);
+        C.normal.setXYZ(cv, dx, dy, dz);
+        C.uv.setXY(cv, arc * 0.55, k / HALO_SIDES);
+        C.glow.setX(cv, Math.max(0, Math.min(1, focus)));
+      }
       for (let k = 0; k < HAIRS; k++) {
-        const id = i * HAIRS + k, r = hash(id), r2 = hash(id + 0.5);
+        const id = i * HAIRS + k, r = hash(id), r2 = hash(id + 0.5), r3 = hash(id + 0.25);
         const f = r * 2 * Math.PI, cf = Math.cos(f), sf = Math.sin(f);
         const dx = cf * nx + sf * bx, dy = cf * ny + sf * by, dz = cf * nz + sf * bz;
-        const long = 0.05 + 0.13 * r2 * r2, lean = (hash(id + 0.25) - 0.4) * 0.3, side = (r2 - 0.5) * 0.14;
-        const base = 0.175, mid = base + long * 0.75, top = base + long;
+        const long = (hair.long[0] + hair.long[1] * r2 * r2) * end, lean = (r3 - 0.4) * hair.lean, side = (r2 - 0.5) * hair.curl, back = (hash(id + 0.75) - 0.5) * hair.curl;
+        const base = thick * 0.88 * uneven * end, glow = Math.max(0, Math.min(1, focus)) * 255;
         const put = (away, t, q) => {
+          W[(h / 3) * 4 + 1] = glow;
           H[h++] = x + dx * away + tx * t + (sf * nx - cf * bx) * q;
           H[h++] = y + dy * away + ty * t + (sf * ny - cf * by) * q;
           H[h++] = z + dz * away + tz * t + (sf * nz - cf * bz) * q;
         };
-        put(base, 0, 0); put(mid, lean * 0.4, side * 0.4); put(mid, lean * 0.4, side * 0.4); put(top, lean, side);
+        put(base, 0, 0);
+        put(base + long * 0.5, lean * 0.25, side * 0.5); put(base + long * 0.5, lean * 0.25, side * 0.5);
+        put(base + long * 0.85, lean * 0.6, side * 0.8 + back * 0.4); put(base + long * 0.85, lean * 0.6, side * 0.8 + back * 0.4);
+        put(base + long, lean, side + back);
       }
     }
-    for (const a of [position, normal, uv, shade, this.hair.attributes.position]) a.needsUpdate = true;
+    for (const g of [this.surface, this.halo, this.hair]) for (const name of ['position', 'normal', 'uv', 'shade', 'glow', 'wisp']) { const a = g?.attributes[name]; if (a) a.needsUpdate = true; }
     this.count = n;
     this.startAt(0);
   }
 
-  dispose() { this.surface.dispose(); this.hair.dispose(); }
+  dispose() { for (const g of [this.surface, this.halo, this.hair]) g?.dispose(); }
 }

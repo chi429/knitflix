@@ -47,6 +47,8 @@ export function purlAt(fabric, row, i, stitches) {
   const { at } = FABRICS[fabric];
   return row % 2 ? at(row, i, stitches) : !at(row, stitches - 1 - i, stitches);
 }
+/** The fibres of the app's Wiki, in the same order. They look different (fibres.js), but are all knitted the same way. */
+export const FIBRES = ['merino', 'cashmere', 'cotton', 'linen', 'alpaca', 'mohair', 'acrylic', 'angora'];
 const MENDING = ['hook', 'lift']; // picking up a dropped stitch: one 'hook' for each rung, then back on the needle
 export const SIZES = [8, 12, 16, 20]; // how many stitches a piece can have
 
@@ -71,9 +73,10 @@ const STITCH = /^(\d(?:\.\d+)?)([tdgo]?)(p?)$/;
 const isStitch = (s) => (typeof s === 'string' ? STITCH.test(s) && isStitch(parseFloat(s)) : typeof s === 'number' && s >= 0.5 && s <= 2);
 
 export class Knitting {
-  constructor({ stitches = 12, phase = 'cast', fabric = 'garter' } = {}) {
+  constructor({ stitches = 12, phase = 'cast', fabric = 'garter', fibre = 'merino' } = {}) {
     this.stitches = stitches;
     this.fabric = fabric;
+    this.fibre = fibre;
     this.phase = phase;
     this.row = 1;          // the row being knitted; row 0 is the cast-on
     this.done = 0;         // stitches finished in this row
@@ -360,6 +363,7 @@ export class Knitting {
     return {
       v: 1, stitches, phase, row, done, move, checking, waiting, pulled: Math.round(pulled * 100) / 100,
       ...(this.fabric !== 'garter' && { fabric: this.fabric, front: this.front }),
+      ...(this.fibre !== 'merino' && { fibre: this.fibre }),
       ...(move > 1 && !again && (this.wrong || this.wraps > 1) ? { wraps: this.wraps, wrong: this.wrong } : {}),
       finished: this.finished.map(pack), current: pack(this.current),
     };
@@ -368,15 +372,15 @@ export class Knitting {
   /** Returns null when the saved data cannot be a piece of knitting. */
   static load(data) {
     try {
-      const { v, stitches, phase, row, done, move, finished, current, fabric = 'garter' } = data;
+      const { v, stitches, phase, row, done, move, finished, current, fabric = 'garter', fibre = 'merino' } = data;
       const whole = (n, lo, hi) => Number.isInteger(n) && n >= lo && n <= hi;
       const sizes = (list, n) => Array.isArray(list) && list.length === n && list.every(isStitch);
-      if (v !== 1 || !whole(stitches, 2, 40) || !['cast', 'knit', 'bind', 'ends', 'done'].includes(phase) || !Object.hasOwn(FABRICS, fabric)) return null;
+      if (v !== 1 || !whole(stitches, 2, 40) || !['cast', 'knit', 'bind', 'ends', 'done'].includes(phase) || !Object.hasOwn(FABRICS, fabric) || !FIBRES.includes(fibre)) return null;
       const rows = { cast: 0, done: row + 1 }[phase] ?? row;
       if (!whole(row, 1, 5000) || !whole(done, 0, stitches) || finished.length !== rows || !finished.every((r) => sizes(r, stitches))) return null;
       if (!whole(move, 0, 4) || !sizes(current, move === 4 ? done + 1 : done)) return null;
       if (phase === 'cast' && done === 0) return null;
-      const k = new Knitting({ stitches, phase, fabric });
+      const k = new Knitting({ stitches, phase, fabric, fibre });
       Object.assign(k, {
         row, done, move, pulled: clamp(+data.pulled || 0, 0, 1), checking: !!data.checking, waiting: !!data.waiting,
         finished: finished.map(unpack), current: unpack(current),
@@ -392,6 +396,17 @@ export class Knitting {
       return k;
     } catch { return null; }
   }
+}
+
+/** A small finished piece, to see what a yarn looks like in a fabric. Knitted from the front, so an even number of rows. */
+export function swatch(fabric, fibre, stitches = 8) {
+  const k = new Knitting({ stitches, phase: 'done', fabric, fibre }), rows = fabric === 'garter' ? 12 : 10;
+  k.finished = Array.from({ length: rows + 2 }, (_, r) => Array.from({ length: stitches }, (_, i) => ({
+    size: 1 + 0.05 * Math.sin(r * 7.3 + i * 4.1), // by hand, so not all the same
+    ...(r > 0 && r <= rows && purlAt(fabric, r, i, stitches) && { purl: true }),
+  })));
+  Object.assign(k, { current: k.finished.at(-1), row: rows + 1, done: stitches });
+  return k;
 }
 
 export const feel = (size) => (size > 1.07 ? 'loose' : size < 0.93 ? 'tight' : 'right');

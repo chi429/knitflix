@@ -144,14 +144,14 @@ svg { display: block; flex: none; }
   [data-screen="knit"].reading.looking #look { width: auto; padding: 0 16px 0 13px; }
   [data-screen="knit"].reading.looking #look span { position: static; clip-path: none; }
 }
-#look:active, #undo:active, #unknit:active, #next button:active, #sizes button:active, #fabrics button:active, #learn:active, #charts:active, #rest:active, #shelf button:active { transform: scale(0.97); }
+#look:active, #undo:active, #unknit:active, #next button:active, #sizes button:active, #fabrics button:active, #yarns button:active, #learn:active, #charts:active, #rest:active, #shelf button:active { transform: scale(0.97); }
 .is-turning #look, .is-turning #undo { visibility: hidden; }
 .looking #moves { opacity: 0.35; }
 [data-screen="wait"] #undo:not([hidden]) { display: block; }
 
 /* ── BETWEEN ROWS, AND BEFORE THE FIRST ONE ── */
 #guidePanel, #rowEnd, #start { visibility: hidden; opacity: 0; transition: opacity 0.25s; }
-[data-screen="knit"] #guidePanel, [data-screen="wait"] #rowEnd, [data-screen="card"] #rowEnd, [data-screen="ending"] #rowEnd, [data-screen="piece"] #rowEnd, [data-screen="start"] #start { visibility: visible; opacity: 1; }
+[data-screen="knit"] #guidePanel, [data-screen="wait"] #rowEnd, [data-screen="card"] #rowEnd, [data-screen="ending"] #rowEnd, [data-screen="piece"] #rowEnd, [data-screen="start"] #start, [data-screen="yarn"] #start { visibility: visible; opacity: 1; }
 #rowEnd, #start { position: absolute; left: 16px; right: 16px; top: 12px; text-align: center; }
 #start { z-index: 2; } /* above the area for dragging, which covers the whole screen */
 #rowDone { font-size: 22px; font-weight: 700; line-height: 1.35; }
@@ -180,9 +180,18 @@ svg { display: block; flex: none; }
 #fabrics .m-grid { fill: none; stroke: currentColor; stroke-width: 1; }
 #fabrics .m-dark { fill: currentColor; }
 #sizes b { font-size: 22px; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
+/* The yarns: a row to swipe, as wide as the screen */
+#yarns { display: flex; justify-content: safe center; gap: 8px; margin: 8px -16px; padding: 0 16px; overflow-x: auto; scrollbar-width: none; touch-action: pan-x; }
+#yarns::-webkit-scrollbar { display: none; }
+#yarns button {
+  flex: none; width: 78px; min-height: 62px; padding: 4px 0 6px; border-radius: 16px; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+  font-size: 13px; font-weight: 700; line-height: 1.25; background: var(--field); transition: transform 0.12s;
+}
+#yarns button[aria-pressed="true"] { box-shadow: inset 0 0 0 2.5px var(--terracotta); }
+#yarns i { width: 78px; height: 34px; background: url("./yarns.webp") 0 calc(var(--i) * 100% / 7) / 100% 800%; } /* made with tools/yarn-pictures.js */
 #more { display: flex; justify-content: center; gap: 10px; }
 #learn, #charts { min-height: 44px; padding: 0 20px; border-radius: 22px; font-size: 15px; font-weight: 700; line-height: 1.1; background: var(--soft); transition: transform 0.12s; }
-#learn.first { background: var(--go); color: var(--go-ink); } /* until the lesson has been finished once */
+#learn.first, #charts.first { background: var(--go); color: var(--go-ink); } /* the lesson: until it has been finished once */
 
 #rest { position: relative; z-index: 2; margin-top: -4px; min-height: 44px; padding: 0 18px; border-radius: 22px; font-size: 15px; font-weight: 700; line-height: 1.1; background: var(--soft); }
 #coach:empty { display: none; }
@@ -197,7 +206,7 @@ svg { display: block; flex: none; }
 #shelf button { flex: none; width: 76px; height: 76px; border-radius: 18px; overflow: hidden; font-size: 14px; font-weight: 700; color: var(--ink); background: var(--field); box-shadow: 0 2px 10px rgba(43, 27, 22, 0.2); }
 #shelf img { display: block; width: 76px; height: 76px; object-fit: cover; pointer-events: none; }
 
-[data-screen="start"] #look, [data-screen="card"] #look, [data-screen="piece"] #look, [data-screen="ending"] #look { display: none; }
+[data-screen="start"] #look, [data-screen="yarn"] #look, [data-screen="card"] #look, [data-screen="piece"] #look, [data-screen="ending"] #look { display: none; }
 body:not([data-screen="knit"]) #show { visibility: hidden; }
 [data-screen="piece"] #area { cursor: grab; }
 

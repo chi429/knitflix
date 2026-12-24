@@ -1,5 +1,5 @@
 // The knitting game: touch in, stitches out.
-import { Knitting, FABRICS, SIZES, evenness } from './stitches.js';
+import { Knitting, FABRICS, SIZES, evenness, FIBRES, swatch } from './stitches.js';
 import { Thumb, isTug, tugWay, routeOf, choices, heading } from './trace.js';
 import { drawChart, cellSize, chartIcon, fromBack, rowToRead } from './chart.js';
 import { Scene, SWATCHES, CASTING_SWATCH, PHOTO_STYLE } from './scene.js';
@@ -26,7 +26,7 @@ $('unknitWord').textContent = t.unknit;
 // ── STATE ───────────────────────────────────────────────────────────────────
 
 let work = null;         // the piece on the needles, or the finished one being looked at
-let screen = 'start';    // start | knit | wait (between rows) | card (the lesson says something) | piece
+let screen = 'start';    // start | yarn (choosing one) | knit | wait (between rows) | card (the lesson says something) | piece
 let lesson = null;       // { practised } while a piece is knitted as the lesson; practised = has picked up a dropped stitch
 let viewing = null;      // the finished piece on screen: { id, made, data, photo }
 let shown = 0;           // what is drawn; follows work.total smoothly
@@ -69,7 +69,7 @@ function show(k, on) {
   const { phase, finished } = k;
   // The row on the needle, and the one it hangs from, are drawn as they are knitted. The rest never changes.
   const top = phase === 'done' ? -2 : -1;
-  scene?.reset(k.stitches, finished.slice(0, top), finished.at(top), k.fabric);
+  scene?.reset(k.stitches, finished.slice(0, top), finished.at(top), k.fabric, k.fibre);
   shown = k.total;
   turning = null;
   settle = 0; fresh = 1; pullShown = 0; tugging = false;
@@ -93,6 +93,7 @@ function go(next) {
   if (guide.routes) guide.rest();
   view.yaw = view.pitch = 0;
   if (next === 'start') drawStart();
+  if (next === 'yarn') drawYarn();
   if (next === 'wait' || next === 'card' || next === 'piece') drawPanel();
   drawCount();
   beckonLater();
@@ -255,7 +256,7 @@ function drawCount() {
   const name = phase === 'cast' ? t.casting : phase === 'knit' ? t.row(row) : t.binding;
   is('lesson', !!lesson);
   drawKind();
-  $('count').textContent = screen === 'start' ? t.start : screen === 'piece' ? t.size(stitches, row - 1) : screen === 'wait' && hasCard() ? t.next(rowToRead(work)) : `${name} · ${done}/${stitches}`;
+  $('count').textContent = screen === 'start' ? t.start : screen === 'yarn' ? t.fibre[work.fibre][0] : screen === 'piece' ? t.size(stitches, row - 1) : screen === 'wait' && hasCard() ? t.next(rowToRead(work)) : `${name} · ${done}/${stitches}`;
   document.body.style.setProperty('--new', phase === 'cast' ? CASTING_SWATCH : mine);
   document.body.style.setProperty('--old', phase === 'cast' ? SWATCHES[0] : other);
   drawCard();
@@ -284,9 +285,10 @@ function drawCard() {
 const isPurl = (i) => !!(i < work.done ? work.current[i].purl : work.choosing && shown > work.total + 0.01 ? work.front : work.purl); // taken back: the way it was begun
 /** The small line at the top: the lesson's step, or the fabric and which stitch comes now. */
 function drawKind() {
-  const mixed = work.fabric !== 'garter' && screen !== 'start';
+  const mixed = screen === 'yarn' || (work.fabric !== 'garter' && screen !== 'start');
   is('mixed', mixed);
-  $('title').textContent = lesson ? t.learn.name(part(work), PARTS) : !mixed ? t.title
+  $('title').textContent = lesson ? t.learn.name(part(work), PARTS) : screen === 'yarn' ? t.askYarn
+    : screen === 'piece' ? `${t.fabric[work.fabric]} · ${t.fibre[work.fibre][0]}` : !mixed ? t.title
     : hasCard() ? `${t.fabric[work.fabric]} · ${t.side[rowSide(rowToRead(work))]}`
     : `${t.fabric[work.fabric]}${work.phase === 'knit' && screen === 'knit' ? ` · ${work.purl ? t.purl : t.knit}` : ''}`;
 }
@@ -356,21 +358,22 @@ function arm(button, job) {
 function toStart() {
   viewing = null;
   if (lesson) endLesson();
-  show(new Knitting(), 'start');
+  show(new Knitting({ fibre: lastYarn() }), 'start');
 }
 
-/** First how many stitches, then which fabric. `size` = that has been chosen; `charts` = and to follow a chart. */
+/** First how many stitches, then which fabric, then which yarn. `size` = that has been chosen; `charts` = and to follow a chart. */
 function drawStart(size, charts = false) {
   is('picking', !!size);
   $('ask').textContent = !size ? t.ask : charts ? t.askChart : t.askFabric;
   $('sizes').hidden = !!size;
   $('fabrics').hidden = !size;
+  $('yarns').hidden = true;
   $('fabrics').replaceChildren(...(size ? Object.keys(FABRICS).filter((name) => !!FABRICS[name].chart === charts).map((name) => {
     const b = document.createElement('button');
     b.type = 'button';
     b.innerHTML = SAMPLES[name] ?? chartIcon(name);
     b.append(t.fabric[name]);
-    b.onclick = () => begin(size, name);
+    b.onclick = () => { picked = { size, charts, fabric: name }; tryYarn(work.fibre); };
     return b;
   }) : []));
   const learned = store.get(LEARNED) === '1';
@@ -379,11 +382,12 @@ function drawStart(size, charts = false) {
   $('charts').hidden = !size || charts;
   $('charts').textContent = t.charts;
   $('charts').onclick = () => drawStart(size, true);
+  $('charts').classList.remove('first');
   $('learn').classList.toggle('first', !learned && !size);
   const list = store.pieces();
   $('shelf').hidden = !list.length || !!size;
   $('shelf').replaceChildren(...list.map((p) => {
-    const b = document.createElement('button'), label = `${t.madeOn(new Date(p.made))}, ${t.size(p.data.stitches, p.data.row - 1)}`;
+    const b = document.createElement('button'), label = `${t.madeOn(new Date(p.made))}, ${t.size(p.data.stitches, p.data.row - 1)}, ${t.fibre[p.data.fibre ?? 'merino'][0]}`;
     b.type = 'button';
     b.setAttribute('aria-label', label);
     if (/^data:image\/(jpeg|png);base64,/.test(p.photo ?? '')) {
@@ -403,9 +407,43 @@ const SAMPLES = (() => {
   const svg = (d) => `<svg class="icon" width="46" height="24" viewBox="0 0 46 24" aria-hidden="true"><path d="${d}"/></svg>`;
   return { garter: svg(ridge(3, 5)), stockinette: svg([1, 10.5, 20, 29.5, 39].map(v).join('')), rib: svg(v(1) + v(10) + ridge(19, 1) + v(30) + v(39)) };
 })();
-function begin(stitches, fabric) {
+
+/** The last step: a sample of the fabric lies on the picture, knitted in the yarn you touch. */
+let picked = null; // { size, charts, fabric }
+const YARN = 'knitflix_play_yarn'; // the one used last
+const lastYarn = () => (FIBRES.includes(store.get(YARN)) ? store.get(YARN) : 'merino');
+function tryYarn(fibre) {
+  const { yaw, pitch } = view;
+  show(swatch(picked.fabric, fibre), 'yarn');
+  Object.assign(view, { yaw, pitch }); // compare them from the same angle
+}
+function drawYarn() {
+  const { size, charts, fabric } = picked, { fibre } = work;
+  $('ask').textContent = t.fibre[fibre][1];
+  $('sizes').hidden = $('fabrics').hidden = $('shelf').hidden = true;
+  const first = $('yarns').hidden;
+  $('yarns').hidden = $('charts').hidden = false;
+  for (const [i, b] of [...$('yarns').children].entries()) b.setAttribute('aria-pressed', String(FIBRES[i] === fibre));
+  $('yarns').querySelector('[aria-pressed="true"]').scrollIntoView({ behavior: first || still.matches ? 'auto' : 'smooth', block: 'nearest', inline: 'center' });
+  $('learn').textContent = t.backToStart;
+  $('learn').onclick = () => { show(new Knitting({ fibre }), 'start'); drawStart(size, charts); };
+  $('learn').classList.remove('first');
+  $('charts').textContent = t.castOn;
+  $('charts').onclick = () => { store.set(YARN, fibre); begin(size, fabric, fibre); };
+  $('charts').classList.add('first');
+}
+$('yarns').append(...FIBRES.map((name, i) => {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.innerHTML = `<i style="--i:${i}"></i>`; // its picture, from yarns.webp
+  b.append(t.fibre[name][0]);
+  b.onclick = () => { sound.wake(); if (work.fibre !== name) tryYarn(name); };
+  return b;
+}));
+
+function begin(stitches, fabric, fibre) {
   ownStitches = 0;
-  show(new Knitting({ stitches, fabric }));
+  show(new Knitting({ stitches, fabric, fibre }));
   save();
   if (store.get('knitflix_play_seen_cast') !== '1') startDemo();
 }
@@ -503,7 +541,7 @@ function tickFrame(now) {
 
   // Turning the view, and coming back to the front to knit.
   let swinging = false;
-  const free = looking || screen === 'piece';
+  const free = looking || screen === 'piece' || screen === 'yarn';
   for (const k of ['yaw', 'pitch']) {
     const to = free ? view[k] : 0;
     scene.view[k] = chase(scene.view[k], to, quick ? 60 : 9, dt);
@@ -930,7 +968,7 @@ function move(x, y, now) {
   from = [x, y];
   const rested = now - lastMoved > REST;
   if (px[0] || px[1]) lastMoved = now;
-  if (looking || screen === 'piece') {
+  if (looking || screen === 'piece' || screen === 'yarn') {
     view.yaw = Math.max(-1, Math.min(1, view.yaw - px[0] * 0.008));
     view.pitch = Math.max(-0.5, Math.min(1.1, view.pitch + px[1] * 0.008));
     wakeUp();
@@ -1070,9 +1108,9 @@ function drawLook() {
   drawRound();
   wakeUp();
 }
-/** Below the header, and below the chart when there is one. */
+/** Below the header, and below the chart or the yarn's name when there is one. */
 let lastTop = 0;
-const stageTop = () => ($('chart').hidden ? $('top') : $('where')).getBoundingClientRect().bottom;
+const stageTop = () => ($('chart').hidden && screen !== 'yarn' ? $('top') : $('where')).getBoundingClientRect().bottom;
 function drawRound() {
   const { width, height } = $('stage').getBoundingClientRect(), top = stageTop();
   if (width) drawBackdrop(width, height, top, top + (height - top) * 0.5);
@@ -1133,8 +1171,8 @@ if (import.meta.env?.DEV) {
       for (let i = 0; i < times; i++) { cancelAnimationFrame(frame); last = performance.now() - ms; tickFrame(performance.now()); }
     },
     /** A piece with so many rows, about to start `phase`. */
-    make(stitches, rows, phase = 'knit', fabric = 'garter') {
-      const k = new Knitting({ stitches, fabric });
+    make(stitches, rows, phase = 'knit', fabric = 'garter', fibre = 'merino') {
+      const k = new Knitting({ stitches, fabric, fibre });
       const whole = () => { while (!k.waiting && k.moves.length) { k.advance(1.001); if (k.checking) k.pull(0.45 + 0.3 * Math.random()); if (k.done === k.stitches) k.finishRow(); } };
       if (phase === 'cast') return k;
       whole();

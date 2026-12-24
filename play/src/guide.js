@@ -1,11 +1,14 @@
 // A thin line on top of the knitting, with a bead at the end you drag: what to move, and where to.
 // It has to be quiet: the yarn and the needles underneath are what you came to see.
-import { handle } from './paths.js';
+import { handle, ROUTES } from './paths.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const STEPS = 28;
-const TAG_AT = { in: [-30, -24], wrap: [14, 32], pull: [-66, 14] }; // the word "back" or "front", beside the arrow's end
-const MOVES = ['in', 'wrap', 'pull', 'off', 'place', 'over', 'tug', 'hook', 'lift'];
+// The word "behind" or "front", beside the arrow's end
+const TAG_AT = {
+  in: [-30, -24, 'back'], wrap: [14, 32, 'front'], pull: [-66, 14, 'front'],
+  inP: [-30, -24, 'front'], wrapP: [30, 26, 'front'], pullP: [-66, 14, 'back'], front: [0, 24, 'front'], back: [0, -22, 'back'],
+};
 
 const make = (tag, cls, parent) => {
   const el = document.createElementNS(NS, tag);
@@ -22,7 +25,8 @@ const smoothLine = (pts) => (pts.length < 2 ? '' : `M${at(pts[0])}${pts.slice(1,
 const place = (p) => `translate(${p[0].toFixed(1)}px, ${p[1].toFixed(1)}px)`;
 
 /** Is this part of the movement behind the needles, as we look at them? */
-const isBehind = (move, progress, z) => (move === 'wrap' ? progress < 0.52 : (move === 'in' || move === 'pull') && z < -0.05);
+const isBehind = (move, progress, z) => (move === 'wrap' ? progress < 0.52 : move === 'wrapP' ? progress > 0.38 && progress < 0.66
+  : /^(in|pull|front|back)/.test(move) && z < -0.05);
 
 export class Guide {
   constructor(svg, words) {
@@ -40,13 +44,13 @@ export class Guide {
     this.routes = null;
   }
 
-  /** Where each movement runs on the screen. Needed again whenever that changes. `down` = how many rows down a dropped stitch is. */
-  measure(project, down = 0) {
-    this.routes = Object.fromEntries(MOVES.map((move) => [move, Array.from({ length: STEPS + 1 }, (_, i) => {
-      const at = handle(move, i / STEPS, down);
+  /** Where each movement runs on the screen. Needed again whenever that changes. `down`, `like`: a dropped stitch, see handle(). */
+  measure(project, down = 0, like = {}) {
+    this.routes = Object.fromEntries(ROUTES.map((move) => [move, Array.from({ length: STEPS + 1 }, (_, i) => {
+      const at = handle(move, i / STEPS, down, like);
       const [x, y] = project(at);
       // Pulling the loop through ends with a tight turn up to the front: open it, so it reads as a scoop.
-      return [x + (move === 'pull' ? 20 * Math.max(0, i / STEPS - 0.8) * 5 : 0), y, isBehind(move, i / STEPS, at[2])];
+      return [x + (move === 'pull' || move === 'pullP' ? 20 * Math.max(0, i / STEPS - 0.8) * 5 : 0), y, isBehind(move, i / STEPS, at[2])];
     })]));
     this.move = null;
   }
@@ -81,7 +85,7 @@ export class Guide {
     this.head.setAttribute('transform', `translate(${at(end)}) rotate(${turn.toFixed(1)})`);
 
     const offset = TAG_AT[move];
-    this.tag.textContent = !offset ? '' : move === 'in' ? this.words.back : this.words.front;
+    this.tag.textContent = offset ? this.words[offset[2]] : '';
     if (offset) this.tag.setAttribute('transform', `translate(${at([end[0] + offset[0], end[1] + offset[1]])})`);
   }
 
@@ -94,7 +98,7 @@ export class Guide {
     this.running = this.bead.animate([
       frame(ahead[0], 0, 0), frame(ahead[0], 0.12), ...ahead.slice(1).map((p, i) => frame(p, 0.12 + 0.63 * ((i + 1) / last))),
       frame(ahead[last], 0.82), frame(ahead[last], 0.92, 0), frame(ahead[last], 1, 0),
-    ], { duration: move === 'wrap' || move === 'over' ? 2600 : 1900, iterations: 2 });
+    ], { duration: /wrap|over/.test(move) ? 2600 : 1900, iterations: 2 });
     return this.running.finished.catch(() => null); // stopped by a touch
   }
 

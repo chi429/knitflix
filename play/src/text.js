@@ -1,13 +1,15 @@
 // Every word on the screen, in Cantonese and English. {old …} and {new …} get a swatch of that yarn.
 export const TEXT = {
   zh: {
-    title: '織一針', back: '返回工具箱', mute: '關聲', unmute: '開聲', toDay: '轉做日織', toNight: '轉做夜織',
-    show: '示範一針', front: '前面', back2: '後面',
+    title: '織一針', home: '返回工具箱', mute: '關聲', unmute: '開聲', toDay: '轉做日織', toNight: '轉做夜織',
+    show: '示範一針', inFront: '前面', behind: '後面',
     start: '新嘅一件', row: (r) => `第 ${r} 行`, casting: '起針', binding: '收針', size: (s, r) => `${s} 針 × ${r} 行`,
     ask: '起幾多針？', width: { 8: '窄', 12: '啱啱', 16: '闊', 20: '好闊' },
+    askFabric: '織咩花樣？', fabric: { garter: '起伏針', stockinette: '平針', rib: '鬆緊針' },
+    knit: '下針 |', purl: '上針 —', // the signs that charts use, as in the app
     demo: '示範緊，撳一下就到你織', yours: '到你喇！喺邊度拖都得，跟住箭嘴方向',
     rest: (n) => `識咗？幫我起埋其餘 ${n} 針`,
-    in: '入針', wrap: '繞線', pull: '挑出', off: '脫針', tug: '拉線', place: '套上', over: '套過',
+    front: '撥線', back: '撥線', in: '入針', wrap: '繞線', pull: '挑出', off: '脫針', tug: '拉線', place: '套上', over: '套過',
     hook: '鈎上', lift: '掛返', unknit: '退一針', rungs: (n) => `識咗？幫我鈎埋其餘 ${n} 格`,
     // The lesson. Each card: title, one sentence, buttons.
     learn: {
@@ -33,6 +35,7 @@ export const TEXT = {
       lift: ['將個線圈掛返上左針', '跳過，遲啲先執'],
     },
     look: '轉角度', lookBack: '返去織', looking: '拖動畫面，轉去唔同角度睇下',
+    bring: { front: '下一針係上針，要先將線撥去前面', back: '下一針係下針，要先將線撥返去後面' },
     optional: '唔想拉？直接入下一針都得', again: '想再緊啲？可以再拉。啱就入下一針',
     loose: '鬆咗啲', right: '啱啱好', tight: '緊咗啲',
     hint: {
@@ -43,10 +46,19 @@ export const TEXT = {
       place: '將{new 新線圈}抬高，套上左針',
       over: '提起右邊嘅線圈，套過左邊嗰個，甩出針尖',
       tug: '拉一拉{new 新毛線}，睇下鬆緊啱唔啱',
+      front: '下一針係上針：將{new 毛線}由兩支針中間撥去前面',
+      back: '下一針係下針：將{new 毛線}由兩支針中間撥返去後面',
+    },
+    purlHint: {
+      in: '右針由右邊穿入{old 舊線圈}，喺左針前面出嚟',
+      wrap: '{new 新毛線}由上面繞過右針針尖，返到前面',
+      pull: '右針帶住{new 新線圈}，穿返去後面',
     },
     castHint: { in: '右針穿入{old 最尾嘅線圈}，去到左針後面', tug: '拉一拉毛線，睇下鬆緊啱唔啱' },
-    castDone: (n) => `起好 ${n} 針`, castNote: '之後每一行，都由右邊織到左邊', firstRow: '開始織第 1 行',
-    done: (r) => `第 ${r} 行織好`, turn: '反轉，織下一行', bindOff: '收針',
+    castDone: (n) => `起好 ${n} 針`, castNote: {
+      garter: '全部織下針，每行都由右邊織到左邊', stockinette: '一行下針，一行上針。正面會滑，底面會起粒', rib: '兩針下針、兩針上針，織出一條條直坑',
+    }, firstRow: '開始織第 1 行',
+    done: (r) => `第 ${r} 行織好`, turn: '反轉，織下一行', turnKnit: '反轉，織下針行', turnPurl: '反轉，織上針行', bindOff: '收針',
     even: '好平均！', good: '幾平均，慢慢嚟。', lively: '鬆緊唔一，好有手織味。',
     noteGap: (n) => `漏咗 ${n} 針，下一行執返先收得針。`, noteOdd: (n) => `有 ${n} 個線圈唔妥，下一行可以執返正。`,
     lastLoop: '剩返最後一個線圈', lastNote: '將線尾穿過佢拉緊，就唔會甩線', cut: '剪線收尾', ending: '將線尾穿過最後一個線圈',
@@ -56,13 +68,15 @@ export const TEXT = {
     failed: '呢部機開唔到 3D 畫面。試下更新瀏覽器，或者用另一部手機。',
   },
   en: {
-    title: 'Knit one', back: 'Back to the toolkit', mute: 'Sound off', unmute: 'Sound on', toDay: 'Switch to day', toNight: 'Switch to night',
-    show: 'Show me a stitch', front: 'front', back2: 'behind',
+    title: 'Knit one', home: 'Back to the toolkit', mute: 'Sound off', unmute: 'Sound on', toDay: 'Switch to day', toNight: 'Switch to night',
+    show: 'Show me a stitch', inFront: 'front', behind: 'behind',
     start: 'A new piece', row: (r) => `Row ${r}`, casting: 'Cast on', binding: 'Bind off', size: (s, r) => `${s} stitches × ${r} rows`,
     ask: 'How many stitches?', width: { 8: 'narrow', 12: 'medium', 16: 'wide', 20: 'wider' },
+    askFabric: 'Which fabric?', fabric: { garter: 'Garter', stockinette: 'Stockinette', rib: 'Ribbing' },
+    knit: 'knit |', purl: 'purl —',
     demo: 'Demo: touch to take over', yours: 'Your turn! Drag anywhere, follow the arrow',
     rest: (n) => `Got it? Cast on the other ${n} for me`,
-    in: 'In', wrap: 'Wrap', pull: 'Pull', off: 'Off', tug: 'Snug', place: 'Place', over: 'Over',
+    front: 'Yarn', back: 'Yarn', in: 'In', wrap: 'Wrap', pull: 'Pull', off: 'Off', tug: 'Snug', place: 'Place', over: 'Over',
     hook: 'Hook', lift: 'Put back', unknit: 'Undo a stitch', rungs: (n) => `Got it? Hook up the other ${n} for me`,
     learn: {
       start: 'First time? A 3-minute lesson', again: 'Replay the lesson', name: (i, n) => `Lesson ${i}/${n}`,
@@ -87,6 +101,7 @@ export const TEXT = {
       lift: ['Put the loop back on the left needle', 'Skip it for now'],
     },
     look: 'Turn view', lookBack: 'Back to knitting', looking: 'Drag to look from another angle',
+    bring: { front: 'Next is a purl: yarn to the front first', back: 'Next is a knit: yarn to the back first' },
     optional: 'Happy as it is? Just start the next stitch', again: 'Pull again if you like, or start the next stitch',
     loose: 'A bit loose', right: 'Just right', tight: 'A bit tight',
     hint: {
@@ -97,10 +112,19 @@ export const TEXT = {
       place: 'Lift the {new new loop} up and onto the left needle',
       over: 'Lift the right-hand loop over the left one, and off the tip',
       tug: 'Pull the {new new yarn} to set how tight the stitch is',
+      front: 'Next is a purl: bring the {new yarn} between the needles to the front',
+      back: 'Next is a knit: take the {new yarn} between the needles to the back',
+    },
+    purlHint: {
+      in: 'From the right, push the needle into the {old old loop} and out in front',
+      wrap: 'Take the {new new yarn} over the right tip and round, back to the front',
+      pull: 'Push the {new new loop} through to the back',
     },
     castHint: { in: 'Push the right needle into the {old last loop}, behind the left needle', tug: 'Pull the yarn to set how tight the loop is' },
-    castDone: (n) => `${n} stitches cast on`, castNote: 'Every row is knitted from right to left', firstRow: 'Knit row 1',
-    done: (r) => `Row ${r} done`, turn: 'Turn, next row', bindOff: 'Bind off',
+    castDone: (n) => `${n} stitches cast on`, castNote: {
+      garter: 'Knit every stitch, from right to left', stockinette: 'One row knit, one row purl: smooth in front, bumpy behind', rib: 'Two knit, two purl, for a stretchy fabric of ribs',
+    }, firstRow: 'Knit row 1',
+    done: (r) => `Row ${r} done`, turn: 'Turn, next row', turnKnit: 'Turn, knit row', turnPurl: 'Turn, purl row', bindOff: 'Bind off',
     even: 'Lovely and even.', good: 'Nicely even.', lively: 'Some tight, some loose: properly handmade.',
     noteGap: (n) => `${n} dropped: pick ${n === 1 ? 'it' : 'them'} up in the next row.`, noteOdd: (n) => `${n} odd ${n === 1 ? 'loop' : 'loops'}: you can fix that in the next row.`,
     lastLoop: 'One loop left', lastNote: 'Draw the end through it, and it can never unravel', cut: 'Cut the yarn', ending: 'Drawing the end through',

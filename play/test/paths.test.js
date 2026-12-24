@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { LOOSE, TIGHT } from '../src/stitches.js';
-import { picture, finishedRow, handle, needleRadius, thread, STRIDE, KEYS, ROW } from '../src/paths.js';
+import { picture, finishedRow, interlock, setFabric, handle, needleRadius, thread, STRIDE, KEYS, ROW } from '../src/paths.js';
 
 const N = 12;
 const even = (n) => Array.from({ length: n }, () => ({ size: 1 }));
@@ -154,6 +154,8 @@ test('pulling the yarn makes the last loop smaller', () => {
 
 /** The row on the left needle, with something special about the stitch that is knitted sixth. */
 const odd = (stitch) => even(N).map((s, i) => (i === N - 1 - 5 ? { ...s, ...stitch } : s));
+const purled = (n) => even(n).map((s) => ({ ...s, purl: true })), ribbed = even(N).map((s, i) => (i % 4 > 1 ? { ...s, purl: true } : s));
+const PURLING = { stitches: N, done: 5, below: even(N), above: purled(5), purl: true, front: 1 };
 const FILMS = {
   'casting on, 2nd loop': [4, (t) => picture({ cast: true, stitches: 1, done: 0, below: made(1), above: [] }, t)],
   'casting on, 6th loop': [4, (t) => picture({ cast: true, stitches: 5, done: 0, below: made(5), above: [] }, t)],
@@ -173,9 +175,22 @@ const FILMS = {
   'a stitch comes undone': [1, (t) => picture({ stitches: N, done: 5, below: odd({ kind: 'gap', up: 1 - t }), above: even(5) }, 0)],
   'going past a dropped stitch': [4, (t) => picture({ stitches: N, done: 5, below: odd({ kind: 'gap' }), above: even(5) }, t)],
   'knitting next to a dropped stitch': [4, (t) => picture({ stitches: N, done: 6, below: odd({ kind: 'gap' }), above: [...even(5), { size: 1, kind: 'gap' }] }, t)],
+  'purling the first stitch': [4, (t) => picture({ ...PURLING, done: 0, above: [] }, t)],
+  'purling': [4, (t) => picture(PURLING, t)],
+  'purling a stitch that looks like a purl stitch': [4, (t) => picture({ ...PURLING, below: purled(N), corner: true }, t)],
+  'purling the last stitch': [4, (t) => picture({ ...PURLING, done: N - 1, above: purled(N - 1) }, t)],
+  'knitting a stitch that was purled': [4, (t) => picture({ stitches: N, done: 5, below: purled(N), above: even(5) }, t)],
+  'purling, wrapped the wrong way': [4, (t) => picture({ ...PURLING, wrong: true }, t)],
+  'purling, wrapped again': [3, (t) => picture({ ...PURLING, extra: 1 }, 1 + t)],
+  'purling a loop that sits back to front': [4, (t) => picture({ ...PURLING, below: odd({ kind: 'turned' }) }, t)],
+  'purling a double loop': [4, (t) => picture({ ...PURLING, below: odd({ kind: 'double' }) }, t)],
+  'dropping a stitch while purling': [3, (t) => picture({ ...PURLING, below: odd({ fall: Math.max(0, t - 2) }), slip: Math.min(1, 3 - t) }, Math.max(0, 2 - t))],
+  'the yarn comes to the front': [2, (t) => picture({ ...PURLING, below: ribbed, above: ribbed.slice(0, 6), done: 6, purl: true, front: t / 2 }, 0)],
+  'the yarn goes to the back': [2, (t) => picture({ ...PURLING, below: ribbed, above: ribbed.slice(0, 8), done: 8, purl: false, front: 1 - t / 2 }, 0)],
+  'putting a purled loop back on the needle': [1, (t) => picture({ ...PURLING, below: odd({ kind: 'off', purl: true, on: t }) }, 0)],
   'the end': [1, (t) => picture({ stitches: N, done: N, below: even(N), above: even(N), bound: N - 1, ending: t }, 0)],
 };
-const near = (p) => Math.abs(p[0]) < 3.5;
+const near = (p) => Math.abs(p[0]) < 3.5 && Math.abs(p[1]) < 5; // on the screen
 
 for (const [name, [length, film]] of Object.entries(FILMS)) {
   const COUNT = name === 'the end' ? 120 : length * 40;
@@ -186,7 +201,10 @@ for (const [name, [length, film]] of Object.entries(FILMS)) {
     for (let i = 1; i <= COUNT; i++) for (const row of ['below', 'above']) {
       const [a, b] = [pictures[i - 1][row], pictures[i][row]];
       if (a.length !== b.length) continue; // checked below, on the drawn yarn
-      a.forEach((p, k) => { const d = near(p) ? gap(p, b[k]) : 0; if (d > worst[0]) worst = [d, `${row} key ${k} of ${a.length}, ${((i / COUNT) * length).toFixed(3)}`]; });
+      a.forEach((p, k) => { // beyond the hand the yarn swings round, faster than the hand itself
+        const d = near(p) ? gap(p, b[k]) * (row === 'above' && k >= a.length - 2 ? 0.5 : 1) : 0;
+        if (d > worst[0]) worst = [d, `${row} key ${k} of ${a.length}, ${((i / COUNT) * length).toFixed(3)}`];
+      });
     }
     assert.ok(worst[0] < 0.35, `moved ${worst[0].toFixed(3)}: ${worst[1]}`);
   });
@@ -256,11 +274,57 @@ test('each new part begins exactly where the last one ended', () => {
   same(row(0, { below: odd({ kind: 'turned', flip: 0.9999 }) }), row(0), 'after turning a loop round');
   same(row(0, { below: odd({ kind: 'double', extra: 0.0001, size: 1.2 }) }), row(0, { below: odd({ size: 1.2 }) }), 'after letting the extra round go', 0.12);
   same(row(0, { below: odd({ kind: 'off', on: 0.9999 }) }), row(0), 'after putting a loop back', 0.09);
+  const purl = (u, extra = {}, done = 5, above = purled(done)) => picture({ ...PURLING, done, above, ...extra }, u);
+  const purl6 = (kind) => [...purled(5), { size: LOOSE, kind, purl: true }];
+  same(purl(4), purl(0, {}, 6, purl6()), 'after a purl stitch', 0.12);
+  same(purl(1.0001, { wrong: true }), purl(1.0001), 'purling: setting off the wrong way', 0.12);
+  same(purl(4, { wrong: true }), purl(0, {}, 6, purl6('turned')), 'purling: after wrapping the wrong way', 0.12);
+  same(purl(2), purl(1, { extra: 1 }), 'purling: setting off for a second round', 0.12);
+  same(purl(4, { extra: 1 }), purl(0, {}, 6, purl6('double')), 'purling: after wrapping twice', 0.12);
+  same(row(4), row(0, { front: 0.0001, purl: true }, 6, made(6)), 'before the yarn comes to the front', 0.12);
+  same(purl(0), purl(0, { front: 0.9999 }), 'after the yarn has come to the front');
+  same(purl(4), purl(0, { front: 0.9999, purl: false }, 6, purl6()), 'before the yarn goes to the back', 0.12);
+  same(row(0, { below: ribbed }), row(0, { below: ribbed, front: 0.0001 }), 'after the yarn has gone to the back');
   const lying = row(0, { below: odd({ kind: 'off' }) });
   same(row(2, { slip: 1 }), row(2, { slip: 1, below: odd({ fall: 0 }) }), 'when it begins to fall');
   same(row(0, { below: odd({ fall: 0.9999 }) }), lying, 'after falling', 0.09);
   same(row(0, { below: odd({ kind: 'gap', up: 0.9999 }) }), lying, 'before it comes undone');
   same(row(4, { below: odd({ kind: 'gap' }) }), row(0, { below: odd({ kind: 'gap' }) }, 6, [...even(5), { size: 1, kind: 'gap' }]), 'after going past a gap', 0.12);
+});
+
+test('a purl stitch is a knit stitch seen from behind', () => {
+  // The same row, looked at from the other side: every stitch the other way round, in the opposite order.
+  const mixed = even(N).map((s, i) => (i % 3 === 1 ? { ...s, purl: true } : s));
+  const keys = finishedRow(mixed).slice(2), mirrored = finishedRow(mixed.map((s) => ({ ...s, purl: !s.purl })), true).slice(2);
+  keys.forEach(([x, y, z], k) => assert.ok(gap([x, y, -z], mirrored[k]) < 1e-9, `key ${k}`));
+});
+
+test('the legs of a column of knit stitches lie on top, and in garter stitch the tops do', () => {
+  const zAt = (row, above, k) => finishedRow(interlock(row, above))[2 + 5 * KEYS + k][2];
+  const top = KEYS / 2, leg = KEYS / 4;
+  assert.ok(zAt(even(N), purled(N), top) < 0 && zAt(even(N), purled(N), leg) > 0, 'V');
+  assert.ok(zAt(even(N), even(N), top) > 0, 'ridge');
+});
+
+for (const fabric of ['stockinette', 'rib']) test(`${fabric}: taller rows do not make anything jump, or push yarn into a needle`, () => {
+  const kind = (row) => (i) => (fabric === 'rib' ? i % 4 > 1 : row % 2 === 0), of = (n, row) => even(n).map((s, i) => (kind(row)(i) ? { ...s, purl: true } : s));
+  setFabric(fabric);
+  try {
+    const out = new Float32Array(STRIDE * 4000);
+    for (const row of [5, 6]) for (const done of [0, 1, 5, 6, N - 1]) {
+      const purl = kind(row)(done), film = STEPS.map((u) => picture({ stitches: N, done, below: of(N, row - 1), above: of(done, row), purl, front: purl ? 1 : 0, corner: kind(row - 2)(N - 1) }, u));
+      film.forEach((p, i) => {
+        for (const part of ['below', 'above']) {
+          if (i) p[part].slice(0, -2).forEach((q, k) => { const d = near(q) ? gap(q, film[i - 1][part][k]) : 0; assert.ok(d < 0.35, `row ${row}, done ${done}, u ${STEPS[i]}: ${part} key ${k} moved ${d.toFixed(2)}`); });
+          const count = thread(p[part], out, [p.needles.left, p.needles.right], p.parting[part]);
+          for (let k = 1; k < count; k++) {
+            const a = out.subarray((k - 1) * STRIDE, k * STRIDE), b = out.subarray(k * STRIDE, (k + 1) * STRIDE);
+            assert.ok(gap(a, b) < 0.55, `row ${row}, done ${done}, u ${STEPS[i]}: gap of ${gap(a, b).toFixed(2)} in ${part}`);
+          }
+        }
+      });
+    }
+  } finally { setFabric('garter'); }
 });
 
 test('the hook holds the yarn that it pulls up, and the thumb goes the same way', () => {
@@ -271,6 +335,9 @@ test('the hook holds the yarn that it pulls up, and the thumb goes the same way'
     for (const down of [0, 1, 4]) assert.ok(gap(rung(down, up).hook.at, handle('hook', up, down)) < 1e-6);
   }
   assert.ok(rung(1, 0).hook.dir[2] < 0 && rung(0, 0).hook.dir[2] > 0, 'from the front and from behind in turns');
+  const other = (down) => picture({ stitches: N, done: 5, below: odd({ kind: 'gap', purl: true, up: 0.4 }), above: even(5), hook: { down, up: 0.4, like: { purl: true, flat: true } } }, 0);
+  assert.ok(gap(other(0).hook.at, other(0).below[2 + (N - 1 - 5) * KEYS + KEYS / 2]) < 1e-6 && gap(other(0).hook.at, handle('hook', 0.4, 0, { purl: true, flat: true })) < 1e-6);
+  assert.ok(other(0).hook.dir[2] < 0 && other(1).hook.dir[2] > 0, 'a purl stitch is picked up from its own knit side');
   const lifted = (on) => picture({ stitches: N, done: 5, below: odd({ kind: 'off', on }), above: even(5), hook: { on } }, 0).hook.at;
   assert.ok(gap(lifted(0), rung(0, 1).hook.at) < 0.01, 'it carries on where the last rung ended');
   assert.ok(lifted(1)[1] - lifted(0)[1] > 1);

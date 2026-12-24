@@ -109,7 +109,7 @@ test('a step does not finish before the thumb has done most of it', () => {
 
 test('scribbling back and forth does not knit', () => {
   const k = new Knitting({ phase: 'knit' });
-  for (let i = 0; i < 200; i++) k.advance(traceStep(k.moveName, k.progress, i % 2 ? 0.05 : -0.05, 0, k.nextName));
+  for (let i = 0; i < 200; i++) k.advance(traceStep(k.moveName, k.progress, i % 2 ? 0.05 : -0.05, 0, k.following.name));
   assert.equal(k.done, 0);
 });
 

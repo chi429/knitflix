@@ -1,11 +1,10 @@
 // The thumb gesture. Each move follows the thing being moved on the screen: the tip of
 // the right needle, or the yarn while wrapping. Units are stitch widths; y points down.
-import { handle, PULL } from './paths.js';
+import { handle, ROUTES, PULL, PULL_FRONT } from './paths.js';
 
 const STEPS = 28;
 
-const NAMES = ['in', 'wrap', 'miswrap', 'pull', 'off', 'place', 'over', 'hook', 'lift'];
-export const PATH = Object.fromEntries(NAMES.map((move) => {
+export const PATH = Object.fromEntries(ROUTES.map((move) => {
   const points = Array.from({ length: STEPS + 1 }, (_, i) => {
     const [x, y] = handle(move, i / STEPS);
     return [x, -y];
@@ -34,18 +33,25 @@ export function pathPoint(move, progress) {
   };
 }
 
+/** The name of a movement's path: some moves of a purl stitch go another way. */
+const PURLED = new Set(['in', 'wrap', 'miswrap', 'pull', 'off', 'tug']);
+export const routeOf = (name, purl) => (purl && PURLED.has(name) ? `${name}P` : name);
+/** The path of the move that the piece waits for, and of the one after it. */
+export const routeNow = (work) => routeOf(work.moveName, work.purl);
+const routeNext = ({ following }) => following && routeOf(following.name, following.purl);
+
 const way = (x, y) => [x / Math.hypot(x, y), y / Math.hypot(x, y)];
-/** Which way the yarn is pulled. */
-export const TUG_WAY = way(PULL[0], -PULL[1]);
-const NEXT_WAY = (() => {
-  const { points } = PATH.in, [a, b] = [points[0], points.at(-1)];
-  return way(b[0] - a[0], b[1] - a[1]);
-})();
-/** After a stitch: is the thumb pulling the yarn, or starting the next stitch? Whichever way is closer. */
-export const isTug = (dx, dy) => dx * TUG_WAY[0] + dy * TUG_WAY[1] > dx * NEXT_WAY[0] + dy * NEXT_WAY[1];
+/** Which way the yarn is pulled: when it hangs behind the needles, or in front of them. */
+export const tugWay = (front) => (front ? way(PULL_FRONT[0], -PULL_FRONT[1]) : way(PULL[0], -PULL[1]));
+/** After a stitch: is the thumb pulling the yarn, or starting the next stitch? Whichever way is closer: how that move begins, or where it ends. */
+export function isTug(dx, dy, work) {
+  const route = work ? routeNow(work) : 'in', { points } = PATH[route], [a, b] = [points[0], points.at(-1)], first = pathPoint(route, 0.1);
+  const tug = tugWay(work?.front), on = [way(b[0] - a[0], b[1] - a[1]), [first.dx, first.dy]];
+  return on.every(([x, y]) => dx * tug[0] + dy * tug[1] > dx * x + dy * y);
+}
 
 const LOOK_AHEAD = [0, 0.08, 0.16, 0.26]; // cutting a corner still counts
-const EASE = { wrap: 1.4, miswrap: 1.4 };  // the wrap is a long way round, so it needs less thumb
+const EASE = { wrap: 1.4, miswrap: 1.4, wrapP: 1.6, miswrapP: 1.6 }; // the wrap is a long way round, so it needs less thumb
 const CATCH_UP = 1.8;       // how fast a small thumb circle catches up on the curve...
 const CORNER = 7;         // ...and at a corner
 
@@ -67,7 +73,7 @@ export function traceStep(move, progress, dx, dy, following) {
   for (const ahead of LOOK_AHEAD) step = Math.max(step, along(move, progress + ahead) * size * (EASE[move] ?? 1.2));
 
   // The thumb already points further round the curve: catch up with it.
-  if (move === 'wrap' || move === 'miswrap') {
+  if (/wrap/.test(move)) {
     for (let ahead = 0.1; ahead <= 0.4; ahead += 0.05) {
       if (progress + ahead <= 1 && along(move, progress + ahead) > 0.97) {
         step = Math.max(step, Math.min(ahead * length, size * CATCH_UP));
@@ -125,21 +131,22 @@ export class Thumb {
         if (this.way === 'slip') return work.slip((dx * SLIP_WAY[0] + dy * SLIP_WAY[1]) / SLIP_LENGTH);
       }
     }
-    return work.advance(traceStep(work.moveName, work.progress, dx, dy, work.nextName));
+    return work.advance(traceStep(routeNow(work), work.progress, dx, dy, routeNext(work)));
   }
 
   /** The yarn goes left first, over the back. Down first, then left, is the wrong way round; down, then right, is just a circle that began further on. */
   #wrap(work, angle, dx, dy) {
     const down = angle > 55 && angle < 125, left = Math.abs(angle) >= 125, right = Math.abs(angle) < 40;
-    this.right = Math.max(0, this.right + traceStep('wrap', this.right, dx, dy, 'pull'));
+    const [route, wrongRoute] = [routeNow(work), routeOf('miswrap', work.purl)], next = routeNext(work);
+    this.right = Math.max(0, this.right + traceStep(route, this.right, dx, dy, next));
     if (angle !== null && this.way !== 'on' && this.way !== 'wrong') {
       if (!this.way && left) this.way = 'on';
       else if (!this.way && down && work.progress < 0.3) { this.way = 'maybe'; work.wrong = true; work.progress = 0; }
       else if (this.way === 'maybe' && left) this.way = 'wrong';
       else if (this.way === 'maybe' && right) { this.way = 'on'; work.wrong = false; work.progress = 0; return work.advance(this.right); }
     }
-    if (!work.wrong) return work.advance(traceStep('wrap', work.progress, dx, dy, work.nextName));
-    const step = traceStep('miswrap', work.progress, dx, dy, null);
+    if (!work.wrong) return work.advance(traceStep(route, work.progress, dx, dy, next));
+    const step = traceStep(wrongRoute, work.progress, dx, dy, null);
     return work.advance(this.way === 'maybe' ? Math.min(step, 0.4 - work.progress) : step);
   }
 

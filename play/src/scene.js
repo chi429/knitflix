@@ -1,6 +1,6 @@
 // Draws the needles, the yarn and the finished fabric.
 import * as THREE from 'three';
-import { picture, finishedRow, thread, needles, needleRadius, smooth, refine, STRIDE, ROW, TAPER } from './paths.js';
+import { picture, finishedRow, interlock, setFabric, thread, needles, needleRadius, smooth, refine, STRIDE, ROW, TAPER } from './paths.js';
 import { SIZES } from './stitches.js';
 import { Yarn, yarnMaterials, dye, fabric, setCalm, setDots, setLook } from './yarn.js';
 
@@ -149,20 +149,22 @@ export class Scene {
     setLook(look);
   }
 
-  /** A new piece, or one that was knitted before. `rows` = the rows below the one on the needle. */
-  reset(stitches, rows = []) {
+  /** A new piece, or one that was knitted before. `rows` = the rows below the one on the needle, `top` = that one. */
+  reset(stitches, rows = [], top = [], kind = 'garter') {
     this.stitches = stitches;
+    setFabric(kind);
     for (const row of this.rows) { this.work.remove(row); row.dispose(); }
     this.rows = [];
+    this.lastPurled = []; // for each row: did it end with a purl stitch?
     this.#castOnEdge();
-    rows.forEach((row, i) => this.addRow(row, i));
+    rows.forEach((row, i) => this.addRow(row, i, rows[i + 1] ?? top));
   }
 
-  /** Bake a finished row. Rows are stored as seen from the side of row 0. */
-  addRow(row, index) { this.#bake(this.#rowKeys(row, index), index); }
+  /** Bake a finished row, with the row above it. Rows are stored as seen from the side of row 0. */
+  addRow(row, index, above) { this.#bake(this.#rowKeys(row, index, above), index); }
   /** One of its stitches has changed: draw it again. */
-  setRow(row, index) {
-    const old = this.rows[index + 1], count = thread(this.#rowKeys(row, index), this.buffer);
+  setRow(row, index, above) {
+    const old = this.rows[index + 1], count = thread(this.#rowKeys(row, index, above), this.buffer);
     if (count <= old.max) { old.update(this.buffer, count); return; }
     const yarn = new Yarn(count + 60, this.materials[index % 2]); // with room to grow
     yarn.update(this.buffer, count);
@@ -171,9 +173,10 @@ export class Scene {
     this.rows[index + 1] = yarn;
     this.work.add(yarn);
   }
-  #rowKeys(row, index) {
+  #rowKeys(row, index, above) {
     const side = index % 2 ? -1 : 1;
-    return finishedRow(row).map(([x, y, z, d, f]) => [x * side, y + index * ROW, z * side, d * side, f]);
+    this.lastPurled[index] = !!row.at(-1).purl;
+    return finishedRow(interlock(row, above), this.lastPurled[index - 1]).map(([x, y, z, d, f]) => [x * side, y + index * ROW, z * side, d * side, f]);
   }
 
   #castOnEdge() {
@@ -206,7 +209,7 @@ export class Scene {
   /**
    * @param state { phase, row, done, below, above } what has been knitted, and while binding off
    *              `over` 0..1 = the older loop passes over the newer one, `ending` 0..1 = the yarn is cut.
-   *              `wrong`, `extra`, `slip`, `hook`: see picture().
+   *              `wrong`, `extra`, `slip`, `hook`, `purl`, `front`: see picture().
    *              `fresh` 0..1: how far the yarn has taken the colour of a new row after casting on.
    * @param u     0..4 through the current stitch
    * @param turn  { t: 0..1 while turning, neutral: 0..1 }
@@ -219,6 +222,7 @@ export class Scene {
     const p = picture(cast ? { cast: true, stitches: done, done: 0, below: state.above.slice(0, done), above: [] } : {
       stitches: this.stitches, done, below: state.below, above: state.above, over, ending,
       wrong: state.wrong, extra: state.extra, slip: state.slip, hook: state.hook,
+      purl: state.purl, front: state.front, corner: this.lastPurled[state.row - 2],
       bound: binding ? Math.max(0, done - (over === undefined ? 1 : 2)) : undefined,
     }, u, { neutral: turn.neutral, angle }, pull);
 
@@ -248,7 +252,7 @@ export class Scene {
     fabric.uLeft.value.fromArray(p.hang.left);
     fabric.uRight.value.fromArray(p.hang.right);
     fabric.uPlace.value.set(state.row % 2 ? -1 : 1, centre, p.low - (state.row - 1) * ROW);
-    fabric.uLevel.value.set(!cast && done === this.stitches ? 1 : 0, turn.neutral);
+    fabric.uLevel.value.set(!cast && done === this.stitches ? 1 : 0, turn.neutral, ROW);
 
     this.#aim(centre, cast ? p.needles.left : p.needles.right, state.row, ending);
     this.renderer.render(this.scene, this.camera);

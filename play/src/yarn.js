@@ -1,6 +1,6 @@
 // Turns a line of samples into woollen yarn: three twisted plies plus loose fibres.
 import * as THREE from 'three';
-import { ROW, BEND, STRIDE, strength } from './paths.js';
+import { BEND, STRIDE, strength } from './paths.js';
 
 const PLIES = 3;
 const PLY_OFFSET = 0.09, PLY_RADIUS = 0.108;
@@ -12,7 +12,7 @@ export const fabric = {
   uLeft: { value: new THREE.Vector4() },
   uRight: { value: new THREE.Vector4() },
   uPlace: { value: new THREE.Vector3(1, 0, 0) },  // side facing us, middle x, y of row 0
-  uLevel: { value: new THREE.Vector2() },
+  uLevel: { value: new THREE.Vector3() },         // and the height of a row
 };
 
 /** 1 = everything but the stitch being made is paler, 0 = the whole piece in full colour. */
@@ -31,11 +31,11 @@ export function setLook(look) {
 
 // Same formula as hang() in paths.js.
 const HANG = /* glsl */`
-  uniform vec4 uLeft, uRight; uniform vec3 uPlace; uniform vec2 uLevel;
+  uniform vec4 uLeft, uRight; uniform vec3 uPlace; uniform vec3 uLevel;
   vec3 hang(vec3 p) {
     p = vec3(p.x * uPlace.x + uPlace.y, p.y + uPlace.z, p.z * uPlace.x);
     float w = smoothstep(${BEND[0].toFixed(2)}, ${BEND[1].toFixed(2)}, p.x);
-    p.y += mix(uLeft.x + uLeft.y * p.x, uRight.x + uRight.y * p.x, w) - ${ROW.toFixed(3)} * mix(w, uLevel.x, uLevel.y);
+    p.y += mix(uLeft.x + uLeft.y * p.x, uRight.x + uRight.y * p.x, w) - uLevel.z * mix(w, uLevel.x, uLevel.y);
     p.z += mix(uLeft.z + uLeft.w * p.x, uRight.z + uRight.w * p.x, w);
     return p;
   }`;

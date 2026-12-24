@@ -193,6 +193,17 @@ test('the chart shows where you are: from the right on the front, from the left 
   assert.ok([1, 2, 3, 9].every((r) => shownRows(r, 3).includes(r)));
 });
 
+test('a folded chart is only the row to read, with its number and the stitch you are at', () => {
+  assert.deepEqual([1, 2, 7].map((now) => shownRows(now, 1)), [[1], [2], [7]]);
+  for (const fabric of CHARTS) for (const stitches of SIZES) for (const rows of [2, 3]) {
+    const k = piece(fabric, stitches, rows, 2), svg = drawChart(k, cellSize(stitches, 288, 20), 1), what = `${fabric}, ${stitches} stitches, row ${k.row}`;
+    assert.deepEqual(svg.match(/>\d+<\/text>/g), [`>${rows + 1}</text>`], what);
+    assert.equal(svg.match(/class="c-sign/g).length, stitches, what);
+    assert.equal(svg.match(/class="c-now"/g).length, 1, what);
+    assert.ok(+svg.match(/width="([\d.]+)"/)[1] <= 288, `${what}: fits on the smallest phone`);
+  }
+});
+
 test('the chart fits on a small phone and has every sign', () => {
   for (const stitches of SIZES) {
     const cell = cellSize(stitches, 320 - 56);

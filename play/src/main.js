@@ -23,6 +23,8 @@ $('back').setAttribute('aria-label', t.home);
 $('show').setAttribute('aria-label', t.show);
 $('unknitWord').textContent = t.unknit;
 $('swapWord').textContent = t.swap.go;
+$('uprightWord').textContent = t.upright;
+$('uprightNote').textContent = t.uprightNote;
 
 // ── STATE ───────────────────────────────────────────────────────────────────
 
@@ -53,6 +55,8 @@ let falling = null;      // { t, runs, was, u } while a dropped stitch comes und
 let fixing = null;       // { t, kind, behind } while a loop on the left needle is put right: the first one, or the one behind it
 let hooking = null;      // { job, up, out } the crochet hook: at which row, how far up, how far away
 let scene;
+const phone = window.matchMedia('(max-width: 479px)'); // the same as in play.css
+const sideways = window.matchMedia('(orientation: landscape) and (max-height: 500px) and (pointer: coarse)');
 
 try {
   scene = new Scene($('stage'));
@@ -294,18 +298,29 @@ const rowSide = (r) => (fromBack(r) ? 'back' : 'front');
 /** The chart lies on the picture while there is a row to read. */
 const hasCard = () => work.chartAt(rowToRead(work)) && (screen === 'knit' ? work.phase === 'knit' : screen === 'wait' && work.phase !== 'ends');
 let card = '';
+const FOLDED = 'knitflix_play_chart';
+let folded = store.get(FOLDED) === 'folded'; // only the row to read: more room for the knitting
 function drawCard() {
   const on = hasCard();
   is('reading', on);
-  $('chart').hidden = !on;
+  $('chart').hidden = $('fold').hidden = !on;
   if (on) {
-    const { offsetWidth: width, offsetHeight: height } = document.body, small = height < 640;
-    const svg = drawChart(work, cellSize(work.stitches, width - 56, small ? 14 : 18), small ? 3 : 5);
+    const { offsetWidth: width, offsetHeight: height } = document.body, [rows, most] = folded ? [1, 20] : height < 700 ? [3, 17] : [5, 18];
+    const svg = drawChart(work, cellSize(work.stitches, width - (phone.matches ? 32 : 56), most), rows);
     if (svg !== card) $('chart').innerHTML = card = svg;
     $('chart').setAttribute('aria-label', t.chartLabel(rowToRead(work), fromBack(rowToRead(work))));
+    $('fold').setAttribute('aria-label', folded ? t.unfold : t.fold);
+    $('fold').setAttribute('aria-expanded', String(!folded));
   }
   if (stageTop() !== lastTop) resize();
 }
+/** A tap on the chart folds it, or opens it again. */
+function fold() {
+  folded = !folded;
+  store.set(FOLDED, folded ? 'folded' : '');
+  drawCard();
+}
+$('fold').addEventListener('click', fold); // with the keyboard. A finger lands on the area for dragging: see TOUCH
 
 /** Stitch number `i` of this row, made already or still to come: is it a purl stitch? */
 const isPurl = (i) => !!(i < work.done ? work.current[i].purl : work.choosing && shown > work.total + 0.01 ? work.front : work.purl); // taken back: the way it was begun
@@ -646,6 +661,7 @@ const late = (left, seconds) => (demo ? 0 : Math.min(0.6, Math.max(0, left - 0.1
 
 function tickFrame(now) {
   frame = 0;
+  if (sideways.matches || !scene.size) return; // nobody can see it, or it has not been measured yet
   const dt = Math.min(0.05, Math.max(0, now - last) / 1000); // a frame can be stamped earlier than the call that asked for it
   last = now;
   if (demo) demonstrate(dt);
@@ -729,13 +745,15 @@ function tickFrame(now) {
   const front = screen === 'knit' && !free && !swinging && scene.pull === 0 && scene.binding === wide && !mending.moving;
   if (!guide.routes && front && turning === null) {
     guide.measure((p) => scene.project(p), typeof hooking?.job === 'number' ? work.row - 1 - hooking.job : 0, hooking?.like);
-    const tag = $('feel'), button = $('look'), lowest = $('stage').offsetHeight - tag.offsetHeight - 12;
-    let [fx, fy] = scene.project([0.35, -1.75, 0]);
-    fy = Math.min(fy, lowest); // never over the panel
-    const beside = fy + tag.offsetHeight > button.offsetTop - 8;
-    const half = tag.offsetWidth / 2 + 10, onLeft = button.offsetLeft < 40; // with a chart on a short screen
-    const x = !beside ? fx : onLeft ? Math.max(fx, 112 + half) : Math.min(fx, button.offsetLeft - half);
-    tag.style.transform = `translate(${x.toFixed(0)}px, ${fy.toFixed(0)}px)`;
+    const tag = $('feel'), button = $('look'), undo = $('unknit'), lowest = $('stage').offsetHeight - tag.offsetHeight - 12;
+    let [x, y] = scene.project([0.35, -1.75, 0]);
+    y = Math.min(y, lowest); // never over the panel
+    if (y + tag.offsetHeight > button.offsetTop - 8) { // as low as the two buttons: between them, or above them when that is too narrow
+      const half = tag.offsetWidth / 2 + 6, beyond = undo.offsetLeft > x;
+      const from = (beyond ? 0 : undo.offsetLeft + undo.offsetWidth) + half, to = (beyond ? undo : button).offsetLeft - half;
+      if (from <= to) x = Math.max(from, Math.min(to, x)); else y = button.offsetTop - tag.offsetHeight - 8;
+    }
+    tag.style.transform = `translate(${x.toFixed(0)}px, ${y.toFixed(0)}px)`;
     const [a, b] = [scene.project([0, 0, 0]), scene.project([1, 0, 0])];
     unit = Math.hypot(b[0] - a[0], b[1] - a[1]);
   }
@@ -1080,7 +1098,9 @@ function happened(events) {
 // ── TOUCH ───────────────────────────────────────────────────────────────────
 
 let swiped = null; // only a touch that starts after the row is finished turns the work
+let tapped = null; // where this touch began, as long as it stays there
 const area = $('area');
+const onCard = ([x, y]) => { const { left, right, top, bottom } = $('where').getBoundingClientRect(); return !$('chart').hidden && x > left && x < right && y > top && y < bottom; };
 
 // Every step ends with a stop: the needle stays where it is until the thumb has been lifted,
 // has rested for a moment, or is clearly on its way again.
@@ -1200,7 +1220,7 @@ area.addEventListener('pointerdown', (e) => {
   guide.rest();
   hush();
   is('holding', true);
-  from = [e.clientX, e.clientY];
+  from = tapped = [e.clientX, e.clientY];
   swiped = screen === 'wait' ? 0 : null;
   stopped = null;
   going = null;
@@ -1213,6 +1233,7 @@ area.addEventListener('pointerdown', (e) => {
 });
 area.addEventListener('pointermove', (e) => {
   if (e.pointerId !== holding) return;
+  if (tapped && Math.hypot(e.clientX - tapped[0], e.clientY - tapped[1]) > 8) tapped = null;
   for (const p of e.getCoalescedEvents?.() ?? []) move(p.clientX, p.clientY, p.timeStamp || e.timeStamp);
   move(e.clientX, e.clientY, e.timeStamp);
 });
@@ -1221,6 +1242,7 @@ for (const type of ['pointerup', 'pointercancel']) area.addEventListener(type, (
   holding = false;
   is('holding', false);
   letGo();
+  if (type === 'pointerup' && tapped && onCard(tapped)) fold(); // you can drag from there too
   beckonLater();
 });
 area.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -1246,10 +1268,14 @@ function drawLook() {
   drawRound();
   wakeUp();
 }
-/** Below the header, and below the chart or the name of the sample when there is one. On a phone on its side those lie beside the stitch. */
+/** Below the header, and below the chart or the name of the sample when there is one. In a low window those lie beside the stitch. */
 let lastTop = 0;
-const onItsSide = window.matchMedia('(max-height: 480px) and (min-width: 600px)');
-const stageTop = () => (($('chart').hidden && !sampling()) || onItsSide.matches ? $('top') : $('where')).getBoundingClientRect().bottom;
+const low = window.matchMedia('(max-height: 480px) and (min-width: 600px)');
+const stageTop = () => {
+  const whole = sampling() || (screen === 'piece' && document.body.offsetHeight < 600);
+  if (low.matches || ($('chart').hidden && !whole)) return $('top').getBoundingClientRect().bottom;
+  return $('where').getBoundingClientRect().bottom + (whole ? 18 : 0); // its last stitch sticks out at the top
+};
 function drawRound() {
   const { width, height } = $('stage').getBoundingClientRect(), top = stageTop();
   if (width) drawBackdrop(width, height, top, top + (height - top) * 0.5);
@@ -1261,9 +1287,10 @@ setInterval(followClock, 60000);
 // ── SIZE AND SPEED ──────────────────────────────────────────────────────────
 
 function resize() {
+  if (sideways.matches) return;
   drawRound();
   const { width, height } = $('stage').getBoundingClientRect();
-  if (!scene || !width) return;
+  if (!scene || !width || !height) return;
   const top = lastTop = stageTop();
   scene.resize(width, height, (top + (height - top) * ($('chart').hidden ? 0.5 : 0.46)) / height, top / height);
   guide.routes = null;
@@ -1275,6 +1302,9 @@ function resize() {
   tickFrame(last);
 }
 new ResizeObserver(() => { drawCard(); resize(); }).observe($('stage'));
+/** A phone on its side is too low to knit on: then everything waits until it is upright again. */
+function drawUpright() { is('sideways', sideways.matches); $('upright').hidden = !sideways.matches; }
+sideways.addEventListener('change', () => { drawUpright(); resize(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { followClock(); wakeUp(); } });
 
 // Open the page with ?fps to see how smoothly it runs on this device.
@@ -1293,6 +1323,7 @@ function measure(cost, now) {
 }
 
 drawMute();
+drawUpright();
 drawLook();
 const saved = store.loadWork();
 if (saved && ['1', '2'].includes(store.get(LESSON))) lesson = { practised: store.get(LESSON) === '2' };

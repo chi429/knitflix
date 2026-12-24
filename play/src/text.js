@@ -24,7 +24,7 @@ export const TEXT = {
     nextRow: { front: '跟住織正面：由右讀到左，照符號織', back: '跟住織底面：由左讀到右，符號要倒轉織' },
     nextLace: { front: '跟住織正面：╱ 減針，○ 掛針，我會帶住你', back: '跟住織底面：成行都係上針，好易' },
     differs: (n) => `有 ${n} 針同圖解唔同，圖解上有紅點`, complete: '圖案完整喇！可以收針、換花樣，或者照織落去',
-    same: '同圖解一模一樣！已經放入作品櫃', chartLabel: (r, back) => `圖解，而家讀第 ${r} 行，${back ? '由左到右' : '由右到左'}`,
+    same: '同圖解一模一樣！已經放入作品櫃', chartLabel: (r, back) => `圖解，而家讀第 ${r} 行，${back ? '由左到右' : '由右到左'}`, fold: '收細圖解，淨係睇呢行', unfold: '打開圖解',
     demo: '示範緊，撳一下就到你織', yours: '到你喇！喺邊度拖都得，跟住箭嘴方向', yourTurn: '睇完喇，呢針由你嚟織',
     rest: (n) => `識咗？幫我起埋其餘 ${n} 針`,
     front: '撥線', back: '撥線', in: '入針', wrap: '繞線', pull: '挑出', off: '脫針', tug: '拉線', place: '套上', over: '套過',
@@ -101,6 +101,7 @@ export const TEXT = {
     },
     coming: (r, name) => `第 ${r} 行轉${name}`, begins: (name) => `跟住轉做${name}`, beginsChart: '：由右讀到左，照符號織', beginsLace: '：╱ 減針，○ 掛針，我會帶住你',
     fabrics: (names) => (names.length > 2 ? `${names.length} 款花樣` : names.join('＋')),
+    upright: '打直部手機就可以織', uprightNote: '織咗嘅都仲喺度，唔使擔心',
     failed: '呢部機開唔到 3D 畫面。試下更新瀏覽器，或者用另一部手機。',
   },
   en: {
@@ -125,11 +126,11 @@ export const TEXT = {
     nextRow: { front: 'Next, the front: read right to left, as drawn', back: 'Next, the back: read left to right, and swap the signs' },
     nextLace: { front: 'Next, the front: ╱ decrease, ○ yarn over. I will guide you', back: 'Next, the back: purl every stitch, a restful row' },
     differs: (n) => `${n} ${n === 1 ? 'stitch differs' : 'stitches differ'} from the chart: see the red ${n === 1 ? 'dot' : 'dots'}`, complete: 'The pattern is complete: bind off, try a new fabric, or knit on',
-    same: 'Just like the chart! It is on your shelf', chartLabel: (r, back) => `Chart, now at row ${r}, read from ${back ? 'left to right' : 'right to left'}`,
+    same: 'Just like the chart! It is on your shelf', chartLabel: (r, back) => `Chart, now at row ${r}, read from ${back ? 'left to right' : 'right to left'}`, fold: 'Fold the chart: only this row', unfold: 'Open the chart',
     demo: 'Demo: touch to take over', yours: 'Your turn! Drag anywhere, follow the arrow', yourTurn: 'That was it. Now you make this one',
     rest: (n) => `Got it? Cast on the other ${n} for me`,
     front: 'Yarn', back: 'Yarn', in: 'In', wrap: 'Wrap', pull: 'Pull', off: 'Off', tug: 'Snug', place: 'Place', over: 'Over',
-    hook: 'Hook', lift: 'Put back', unknit: 'Undo a stitch', rungs: (n) => `Got it? Hook up the other ${n} for me`,
+    hook: 'Hook', lift: 'Put back', unknit: 'Undo', rungs: (n) => `Got it? Hook up the other ${n} for me`,
     learn: {
       start: 'First time? A 3-minute lesson', again: 'Replay the lesson', name: (i, n) => `Lesson ${i}/${n}`,
       cast: ['First, cast on', (n) => `Put ${n} loops on the left needle: the bottom edge. Watch me make one`, 'Start', 'Back'],
@@ -200,6 +201,7 @@ export const TEXT = {
     },
     coming: (r, name) => `Row ${r}: ${name}`, begins: (name) => `Next: ${name}`, beginsChart: '. Read right to left, as drawn', beginsLace: '. ╱ decrease, ○ yarn over: I will guide you',
     fabrics: (names) => (names.length > 2 ? `${names.length} fabrics` : names.join(' + ')),
+    upright: 'Turn your phone upright to knit', uprightNote: 'Your knitting is right where you left it',
     failed: "This device can't show the 3D view. Try updating your browser, or another phone.",
   },
 };

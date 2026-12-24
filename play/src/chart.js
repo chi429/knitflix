@@ -17,8 +17,8 @@ export function chartRow(work, r) {
   });
 }
 
-/** Which rows are shown when there is room for `many`: one or two that are done, the one to read, and what comes next. */
-export const shownRows = (now, many) => { const low = Math.max(1, now - (many > 3 ? 2 : 1)); return Array.from({ length: many }, (_, i) => low + i); };
+/** Which rows are shown when there is room for `many`: one or two that are done, the one to read, and what comes next. Room for one: only the one to read. */
+export const shownRows = (now, many) => { const low = Math.max(1, now - (many > 3 ? 2 : many > 1 ? 1 : 0)); return Array.from({ length: many }, (_, i) => low + i); };
 
 const NUMBERS = 22; // room for the row numbers on both sides
 /** The size of one square, so that the whole row fits. */

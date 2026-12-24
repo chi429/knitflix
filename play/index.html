@@ -28,7 +28,7 @@
     <button id="lookBtn" type="button"></button>
   </div>
 </header>
-<div class="where" id="where"><h1 id="title">織一針</h1><p id="count" aria-live="polite"></p><p id="coming" hidden></p><div id="chart" role="img" hidden></div></div>
+<div class="where" id="where"><h1 id="title">織一針</h1><div id="now"><p id="count" aria-live="polite"></p><button id="fold" type="button" aria-controls="chart" hidden><svg class="icon" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 15L12 8L19 15"/></svg></button></div><p id="coming" hidden></p><div id="chart" role="img" hidden></div></div>
 <div id="corner">
   <button id="swap" type="button" hidden><svg class="icon" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 8.5H18.5M14.5 4.5L18.5 8.5L14.5 12.5M19.5 15.5H5.5M9.5 11.5L5.5 15.5L9.5 19.5"/></svg><span id="swapWord"></span></button>
   <button id="restart" type="button" hidden><svg class="icon ball" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="10.5" r="7.5"/><path d="M4.4 7C9 7.2 13.6 11.6 14.3 17.2M7.6 3.8C12.8 4.8 17 9 18.2 12.6M11 18C13.4 20.4 17.4 21 20.5 19.6"/></svg><svg class="icon back" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5L8 12L15 19"/></svg><span id="restartWord"></span></button>
@@ -63,6 +63,7 @@
 <div id="next"><button id="sideBtn" type="button" hidden></button><button id="mainBtn" type="button"></button></div>
 <div id="shelf" hidden></div>
 
+<div id="upright" role="status" hidden><svg class="icon" width="104" height="84" viewBox="0 0 104 84" aria-hidden="true"><rect class="lying" x="24" y="29" width="56" height="30" rx="7"/><rect class="standing" x="37" y="16" width="30" height="56" rx="7"/><path d="M48 65H56"/><path class="turn" d="M91 38A40 40 0 0 0 74 11M75.5 20.5L73 10.5L83.5 9.5"/></svg><p id="uprightWord"></p><p id="uprightNote"></p></div>
 <p id="failed" role="alert" hidden></p>
 <output id="speed" hidden></output>
 <script src="/assets/js/art.js"></script>

@@ -16,24 +16,48 @@
 // Lace (`how`, see stitches.js): a `two` pulls the tops of two loops together, so the second one leans over to the first.
 // The place it leaves is the hole. The `yo` above it is only an arch: there is no loop for its legs to come out of.
 
-import { LOOSE, AIRY } from './stitches.js';
+import { LOOSE, AIRY, FABRICS, rowIn } from './stitches.js';
 import { CLOCKS } from './pace.js';
 
 export const KEYS = 12;
 export const NEEDLE = 0.34;       // needle radius
 export const YARN = 0.19;         // yarn radius
-export let ROW = 0.54;            // height of a finished row
+export let ROW = 0.54;            // height of the row that is being knitted, from the feet of the one below it to its own
 export const TAPER = 1.15;        // length of the needle's point
 const RING = NEEDLE + YARN + 0.01;
-let LOOP = 0.42;                  // half the height of a finished loop
 const NECK = 0.2;                 // how far a loop narrows at its neck
 const DEPTH = 0.21;               // how far the yarn weaves in front and behind
 const DROP = 1.15;                // from a needle down to the feet of its stitches
 const DEG = Math.PI / 180;
 
-/** Ridges draw the rows together. A fabric with columns of knit stitches has taller ones. */
-const GAUGE = { garter: [0.54, 0.42], stockinette: [0.7, 0.58], rib: [0.7, 0.58], moss: [0.6, 0.48], doubleMoss: [0.65, 0.53], blocks: [0.68, 0.56], diamond: [0.7, 0.58], heart: [0.7, 0.58], lace: [0.7, 0.58] };
-export function setFabric(name) { [ROW, LOOP] = GAUGE[name]; }
+/** How high a row is. Ridges draw the rows together. A fabric with columns of knit stitches has taller ones. */
+export const HEIGHT = { garter: 0.54, stockinette: 0.7, rib: 0.7, moss: 0.6, doubleMoss: 0.65, blocks: 0.68, diamond: 0.7, heart: 0.7, lace: 0.7 };
+/** Half the height of a finished loop: it reaches into the row above it, which is so high. */
+const loopIn = (row) => row - 0.12;
+/** How high is row `r` of a piece of `n` stitches? `parts`: see rowIn(). Where one fabric follows another, that depends on how many stitches look like the one they were made in. */
+export function rowHeight(parts, r, n) {
+  const [fabric, own] = rowIn(parts, r), [under, ownUnder] = rowIn(parts, r - 1);
+  if (r < 2 || fabric === under) return HEIGHT[fabric];
+  let same = 0;
+  for (let c = 0; c < n; c++) if (FABRICS[fabric].at(own, c, n) === FABRICS[under].at(ownUnder, c, n)) same++;
+  return HEIGHT.garter + (HEIGHT.stockinette - HEIGHT.garter) * (same / n);
+}
+/** And how far are its feet above those of the cast-on? */
+export const heightOf = (parts, r, n) => parts.reduce((sum, [from, fabric], i) => {
+  const rows = Math.min(r + 1, parts[i + 1]?.[0] ?? Infinity) - from; // so many of them are in this part
+  return rows > 0 ? sum + rowHeight(parts, from, n) + (rows - 1) * HEIGHT[fabric] : sum;
+}, 0);
+
+let heights = () => HEIGHT.garter; // how high is the row that is so many rows below the one being knitted?
+/** Row `row` is on the needles now: from here on, everything is drawn as it hangs from that. */
+export function setRow(parts, row, n) {
+  heights = (down) => rowHeight(parts, row - down, n);
+  ROW = heights(0);
+}
+/** One fabric all the way. */
+export const setFabric = (name) => setRow([[1, name]], 1);
+/** From the feet of the row on the left needle to those of the row so many rows below it. */
+export const depth = (down) => { let sum = 0; for (let i = 1; i <= down; i++) sum += heights(i); return sum; };
 
 const add = (a, b, t = 1) => [a[0] + b[0] * t, a[1] + b[1] * t, a[2] + b[2] * t];
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -323,8 +347,9 @@ const LONG = 1.55; // how big a loop gets when an extra wrap is let go into it
  * one is long and loose. A gap is only a rung: the yarn runs straight past, until it is pulled `up` into a loop.
  * `aside`: moved over by a ladder next to it, see spread(). `lit`: in full colour.
  * `lean`: its top is pulled over to a loop beside it, by a `two`; `before` = and lies so far in front of the other one, seen from the other side.
+ * `into`: how high the row above it is.
  */
-function finished(x, foot, side, size, pose, like = {}) {
+function finished(x, foot, side, size, pose, like = {}, into = ROW) {
   const { kind, lean = 0, before = 0 } = like, up = kind === 'gap' ? like.up ?? 0 : 1, face = like.purl ? -side : side, arch = like.how === 'yo';
   if (kind === 'double') size = LONG;
   return Array.from({ length: KEYS }, (_, k) => {
@@ -338,7 +363,7 @@ function finished(x, foot, side, size, pose, like = {}) {
     if (up < 1) { across = lerp(0.5 - k / KEYS, across, up); z = lerp(-1, z, up); }
     const sag = kind === 'gap' ? 0.05 * (1 - up) * Math.sin(t / 2) : 0;
     const high = (1 - Math.cos(t)) / 2;
-    const p = hang([x + side * (across + (like.aside ?? 0) + lean * high), foot + 2 * LOOP * size * high * up - sag, face * DEPTH * z - side * before * high], pose);
+    const p = hang([x + side * (across + (like.aside ?? 0) + lean * high), foot + 2 * loopIn(into) * size * high * up - sag, face * DEPTH * z - side * before * high], pose);
     if (like.lit) p[4] = LIT;
     return p;
   });
@@ -410,12 +435,12 @@ const swing = ([x, y, z], degrees) => { // about the vertical
 // ── PICKING UP A DROPPED STITCH ─────────────────────────────────────────────
 
 /** The foot of the row that is `down` rows below the one on the left needle. */
-const footOf = (down) => -DROP - down * ROW;
+const footOf = (down) => -DROP - depth(down);
 /** The hook comes from the side where the stitch is a V: from the front (1) for a knit stitch of a row worked on this side, from behind (-1) one row up or down. */
 export const hookSide = (down, purl = false) => (!!(down % 2) !== !!purl ? 1 : -1);
 
 /** The rung that the hook pulls up, `up` 0..1 into a loop. Its middle is where the hook holds it. `like` { purl, flat }: see finished(). */
-const pulledUp = (down, up, pose, { purl, flat } = {}) => finished(0, footOf(down), hookSide(down), 1, pose, { kind: 'gap', up, purl, flat });
+const pulledUp = (down, up, pose, { purl, flat } = {}) => finished(0, footOf(down), hookSide(down), 1, pose, { kind: 'gap', up, purl, flat }, heights(down));
 const MIDDLE = KEYS / 2;
 
 /** The left needle draws back, so that a loop can be put on it or turned round: the first one, or the one `behind` it. */
@@ -818,11 +843,11 @@ export function picture(work, u, turn = { neutral: 0, angle: 0 }, pull = 0) {
   const soon = skipped ? smooth(0.85, 1, by) : yo ? smooth(0.7, 1, u) : smooth(3.5, 4, u);
   const isNext = (col) => !work.cast && work.coming !== 'yo' && (col === done + 1 || (work.coming === 'two' && col === done + 2));
   const below = [];
-  const startEdge = (x, foot, side, purled) => [ // where the row before this one ended, with a purl stitch or not
-    hang([x + side * 0.5, foot - ROW, (purled ? -side : side) * DEPTH], pose),
-    hang([x + side * 0.8, foot - ROW * 0.45, 0], pose),
+  const startEdge = (x, foot, side, purled, row = ROW) => [ // where the row before this one ended, with a purl stitch or not
+    hang([x + side * 0.5, foot - row, (purled ? -side : side) * DEPTH], pose),
+    hang([x + side * 0.8, foot - row * 0.45, 0], pose),
   ];
-  below.push(...startEdge(xOf(n - 1), low, -1, work.corner));
+  below.push(...startEdge(xOf(n - 1), low, -1, work.corner, heights(1)));
   for (let col = n - 1; col >= 0; col--) {
     const x = xOf(col), stitch = rowBelow[n - 1 - col], { size, kind } = stitch, mate = two && col === done + 1; // the second of two loops
     if (col > done && !mate && kind !== 'gap') below.push(...focus(live(home, x, low, -1, size, pose, 0, 0.26 * room, stitch), isNext(col) ? soon : 0));
@@ -939,15 +964,15 @@ export function castOnEdge(n, loops = n) {
   return [[n / 2 + 0.45, -2.1, 0.1, 0.1, 0], [n / 2 + 0.2, -1.3, 0.15, 0.1, 0], [n / 2 + 0.25, -0.5, 0.1, 0.1, 0], ...strand];
 }
 
-/** A finished row on its own: x from the middle of the fabric, y from its own feet. `corner`: the row before it ended with a purl stitch. */
-export function finishedRow(row, corner = false, side = 1) {
+/** A finished row on its own: x from the middle of the fabric, y from its own feet. `corner`: the row before it ended with a purl stitch. `own`, `into`: how high it is, and the row above it. */
+export function finishedRow(row, corner = false, side = 1, own = ROW, into = ROW) {
   const n = row.length;
   const flat = { hangLeft: [0, 0, 0, 0], hangRight: [0, 0, 0, 0], neutral: 0, level: 0 };
   const lift = (p) => [p[0] - 100, p[1], p[2], p[3], p[4]]; // far from x = 0, where nothing bends
   const keys = [];
   const x0 = -100 + side * (n - 1) / 2;
-  keys.push(hang([x0 + side * 0.5, -ROW, (corner ? -side : side) * DEPTH], flat), hang([x0 + side * 0.8, -ROW * 0.45, 0], flat));
-  spread(row).forEach((s, i) => keys.push(...finished(x0 - side * i, 0, side, s.size, flat, s)));
+  keys.push(hang([x0 + side * 0.5, -own, (corner ? -side : side) * DEPTH], flat), hang([x0 + side * 0.8, -own * 0.45, 0], flat));
+  spread(row).forEach((s, i) => keys.push(...finished(x0 - side * i, 0, side, s.size, flat, s, into)));
   keys.push(hang([x0 - side * (n - 0.5), 0, (row[n - 1].purl ? side : -side) * DEPTH], flat));
   return keys.map((p) => lift([p[0] + 200, p[1], p[2], p[3], p[4]]));
 }

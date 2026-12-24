@@ -288,7 +288,7 @@ test('the chart shows the signs, and the game says what comes next', () => {
   const k = piece(2, 3), row = chartRow(k, 3);
   assert.deepEqual(row.map(({ how, state }) => `${SIGN[how] ?? '|'}${state[0]}`), ['|m', '|m', '/m', 'on', '/t', 'ot', '|t', '|t'], 'from right to left: made, now, to do');
   assert.ok(row.every(({ wrong, purl }) => !wrong && !purl));
-  assert.deepEqual([k.chart, k.free, k.choosing, k.misread, k.misreads(3)], [true, false, false, false, []]);
+  assert.deepEqual([k.chartAt(3), k.free, k.choosing, k.misread, k.misreads(3)], [true, false, false, false, []]);
   const svg = drawChart(k, 18, 5), signs = (part) => svg.split(part).length - 1;
   assert.ok(!/NaN|undefined/.test(svg));
   assert.equal(signs('a4.86 4.86'), 5, 'rows 1 to 5 have five circles');

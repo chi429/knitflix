@@ -3,7 +3,7 @@
 const { ART, LOOK } = window;
 const $ = (id) => document.getElementById(id);
 
-const STARS = [[34, 128, 4], [352, 116, 4], [300, 84, 3], [18, 262, 3], [372, 246, 3], [28, 560, 4], [362, 590, 4]];
+const STARS = [[34, 143, 4], [352, 116, 4], [300, 84, 3], [18, 262, 3], [372, 246, 3], [28, 560, 4], [362, 590, 4]]; // none behind the words at the top
 const GROUND = 28;  // the hill in front rises this far above the panel
 
 /** `top` = the bottom of the header, `middle` = where the stitch sits. */
@@ -18,7 +18,7 @@ export function drawBackdrop(width, height, top, middle) {
     return `M${x - s} ${y - s}L${x + s} ${y + s}M${x + s} ${y - s}L${x - s} ${y + s}`;
   }).join(''), t.star, 2) : '';
   const bands = t.bands.map((c, i) => `<path d="${ART.hill(width, height, height, (4 - i) * 13)}" fill="${c}"/>`).join('');
-  $('sky').innerHTML = ART.svg(width, height, stars + ART.disc(width / 2, middle, R, lines).empty(t) + bands);
+  $('sky').innerHTML = ART.svg(width, height, stars + (R > 0 ? ART.disc(width / 2, middle, R, lines).empty(t) : '') + bands);
 
   const hill = $('hill');
   hill.setAttribute('viewBox', `0 0 ${width} ${GROUND}`);

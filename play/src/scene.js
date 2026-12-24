@@ -1,6 +1,6 @@
 // Draws the needles, the yarn and the finished fabric.
 import * as THREE from 'three';
-import { picture, finishedRow, castOnEdge, interlock, setFabric, thread, needles, needleRadius, smooth, refine, LetGo, STRIDE, ROW, TAPER } from './paths.js';
+import { picture, finishedRow, castOnEdge, interlock, setRow, rowHeight, heightOf, HEIGHT, thread, needles, needleRadius, smooth, refine, LetGo, STRIDE, ROW, TAPER } from './paths.js';
 import { SIZES } from './stitches.js';
 import { Yarn, yarnMaterials, dropMaterials, dye, fabric, setCalm, setDots, setLook } from './yarn.js';
 
@@ -162,11 +162,12 @@ export class Scene {
     this.dyes = { below, above };
   }
 
-  /** A new piece, or one that was knitted before. `rows` = the rows below the one on the needle, `top` = that one. */
-  reset(stitches, rows = [], top = [], kind = 'garter', fibre = 'merino') {
+  /** A new piece, or one that was knitted before. `rows` = the rows below the one on the needle, `top` = that one. `parts`: its fabrics, see rowIn() in stitches.js. */
+  reset(stitches, rows = [], top = [], parts = [[1, 'garter']], fibre = 'merino') {
     this.stitches = stitches;
     this.useYarn(fibre);
-    setFabric(kind);
+    this.parts = parts;
+    setRow(parts, rows.length + 1, stitches);
     for (const row of this.rows) { this.work.remove(row); row.dispose(); }
     this.rows = [];
     this.letGo.below.forget(); this.letGo.above.forget();
@@ -192,10 +193,13 @@ export class Scene {
     this.work.add(yarn);
   }
   #rowKeys(row, index, above) {
-    const side = index % 2 ? -1 : 1;
+    const side = index % 2 ? -1 : 1, [own, into] = [index, index + 1].map((r) => rowHeight(this.parts, r, this.stitches)), feet = this.#feet(index);
     this.lastPurled[index] = !!row.at(-1).purl;
-    return finishedRow(interlock(row, above), this.lastPurled[index - 1]).map(([x, y, z, d, f]) => [x * side, y + index * ROW, z * side, d * side, f]);
+    return finishedRow(interlock(row, above), this.lastPurled[index - 1], 1, own, into).map(([x, y, z, d, f]) => [x * side, y + feet, z * side, d * side, f]);
   }
+
+  /** How far row `r` is above the first one. */
+  #feet(r) { return heightOf(this.parts, r, this.stitches); }
 
   /** The strand under the first loops. While casting on, it goes no further than the last of them. */
   #castOnEdge(loops = this.stitches) {
@@ -236,6 +240,7 @@ export class Scene {
     const { phase, done, over, ending = 0 } = state, cast = phase === 'cast', binding = !cast && phase !== 'knit';
     const spin = smooth(0.1, 0.92, turn.t);
     const angle = Math.PI * spin;
+    setRow(this.parts, state.row, this.stitches);
     const p = picture(cast ? { cast: true, stitches: done, done: 0, below: state.above.slice(0, done), above: [] } : {
       stitches: this.stitches, done, below: state.below, above: state.above, over, ending,
       wrong: state.wrong, extra: state.extra, slip: state.slip, hook: state.hook,
@@ -269,7 +274,7 @@ export class Scene {
     this.#castOnEdge(cast ? done + smooth(3.6, 3.95, u) : this.stitches); // it reaches a new loop when that has come down
     fabric.uLeft.value.fromArray(p.hang.left);
     fabric.uRight.value.fromArray(p.hang.right);
-    fabric.uPlace.value.set(state.row % 2 ? -1 : 1, centre, p.low - (state.row - 1) * ROW);
+    fabric.uPlace.value.set(state.row % 2 ? -1 : 1, centre, p.low - this.#feet(state.row - 1));
     fabric.uLevel.value.set(!cast && done === this.stitches ? 1 : 0, turn.neutral, ROW);
 
     this.#aim(centre, cast ? p.needles.left : p.needles.right, state.row, ending);
@@ -317,7 +322,7 @@ export class Scene {
 
     // Close: the stitch being made. Far: the whole piece, held level, with a little air above it and above the hill.
     // On the needle that is from the loops to the cast-on edge, or as much of it as you can still see well. A finished piece is shown whole.
-    const tall = Math.min(rows * ROW, 107), length = lerp(Math.min(tall + 2.5, 13), tall + 1, finished), down = length / 2 - lerp(0.66, -0.84, finished);
+    const tall = Math.min(this.#feet(rows), 107), length = lerp(Math.min(tall + 2.5, 13), tall + 1, finished), down = length / 2 - lerp(0.66, -0.84, finished);
     const free = 2 * Math.min(1 - this.centre, this.centre - this.top);
     const fit = lerp(closeFit(close[2], aspect), Math.max((this.stitches + 3) / aspect, (length + Math.max(1.2, 0.17 * length)) / free), far);
     const middle = needle.tip[1] + (centre - needle.tip[0]) * slope - down;
@@ -341,7 +346,7 @@ export class Scene {
       cam.updateProjectionMatrix();
     }
     // Rows far below the screen cost nothing. rows[0] is the cast-on edge.
-    const visible = Math.ceil((fit * 0.75 + this.lower) / ROW) + 2;
+    const visible = Math.ceil((fit * 0.75 + this.lower) / Math.min(...this.parts.map(([, name]) => HEIGHT[name]))) + 2;
     this.rows.forEach((row, i) => { row.visible = this.rows.length - Math.max(1, i) < visible; row.outline.visible = far < 0.99; });
   }
 }

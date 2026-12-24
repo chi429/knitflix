@@ -54,6 +54,7 @@ svg { display: block; flex: none; }
 .where { position: absolute; z-index: 1; left: var(--gutter); top: calc(var(--header-h) + var(--safe-t) + 14px); color: var(--bar-ink); pointer-events: none; }
 .where h1 { font-size: 13px; font-weight: 500; line-height: 1.2; }
 .where p { margin-top: 3px; font-size: 18px; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.where #coming { font-size: 13px; font-weight: 500; } /* from which row on it will be another fabric */
 
 /* Following a chart: the same lines, on a card with the chart */
 .reading .where { padding: 10px 12px 8px; margin-top: -4px; border-radius: 18px; color: var(--ink); background: var(--field); box-shadow: 0 2px 10px rgba(43, 27, 22, 0.16); }
@@ -106,7 +107,7 @@ svg { display: block; flex: none; }
 .guided #guide { opacity: 1; }
 .guided.holding #guide { opacity: 0.45; }
 .guided.hushed #guide { opacity: 0; }
-:is([data-screen="start"], [data-screen="yarn"]) :is(#guide, #feel) { transition: none; } /* gone at once: another piece lies there now */
+:is([data-screen="start"], [data-screen="yarn"], [data-screen="swap"]) :is(#guide, #feel) { transition: none; } /* gone at once: another piece lies there now */
 #guide path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
 #guide .g-casing { stroke: var(--guide-case); stroke-opacity: 0.6; stroke-width: 4.5; }
 #guide .g-front { stroke: var(--guide); stroke-width: 2; }
@@ -116,7 +117,7 @@ svg { display: block; flex: none; }
 .g-dot { fill: var(--guide); stroke: var(--guide-case); stroke-width: 2; }
 
 /* ── ON THE PICTURE ── */
-#feel, #look, #restart, #unknit { background: var(--float); color: var(--float-ink); box-shadow: 0 2px 10px rgba(43, 27, 22, 0.16); }
+#feel, #look, #unknit, #corner button { background: var(--float); color: var(--float-ink); box-shadow: 0 2px 10px rgba(43, 27, 22, 0.16); }
 
 /* How tight is the newest stitch? */
 #feel {
@@ -130,19 +131,31 @@ svg { display: block; flex: none; }
 .scale i:nth-child(2) { background: var(--marigold); }
 #feelMark { position: absolute; top: -4px; width: 4px; height: 14px; margin-left: -2px; border-radius: 2px; background: currentColor; outline: 2px solid var(--float); }
 
-#look, #restart, #unknit { position: absolute; z-index: 2; min-height: 44px; align-items: center; gap: 8px; padding: 0 16px 0 13px; border-radius: 22px; font-size: 15px; font-weight: 700; line-height: 1; }
+#look, #unknit, #corner { position: absolute; z-index: 2; }
+#look, #unknit, #corner button { min-height: 44px; align-items: center; gap: 8px; padding: 0 16px 0 13px; border-radius: 22px; font-size: 15px; font-weight: 700; line-height: 1; }
 #look, #unknit { bottom: calc(var(--pad-h) + 26px); }
 #look { right: 16px; display: flex; }
 #unknit { left: 16px; display: none; }
 [data-screen="knit"].can-go-back #unknit { display: flex; }
 #look[aria-pressed="true"] { background: var(--go); color: var(--go-ink); }
-/* Always at the same place, in the corner of the chart's card when there is one: away from the piece on the needles, to begin again; and back to it */
-#restart { right: var(--gutter); top: calc(var(--header-h) + var(--safe-t) + 10px); padding: 0 14px 0 11px; display: flex; }
-#restart.to-piece .ball, #restart:not(.to-piece) .back { display: none; }
-@media (max-height: 360px) { /* a phone on its side: next to the button for turning the view */
-  body:not([data-screen="knit"].reading) #restart { right: 156px; }
-  .looking #restart { visibility: hidden; }
+/* Always at the same place, in the corner of the chart's card when there is one: go on in another fabric, or begin again; and back to the piece on the needles */
+#corner { right: var(--gutter); top: calc(var(--header-h) + var(--safe-t) + 10px); display: flex; gap: 8px; }
+#corner button { padding: 0 14px 0 11px; display: flex; }
+@media (max-width: 479px) { .can-swap #corner button { padding: 0 14px; } .can-swap #corner .icon { display: none; } } /* a phone: room for both words, beside the row and the count */
+@media (max-width: 379px) { .can-swap #corner button { padding: 0 11px; } [data-screen="swap"] #count { font-size: 16px; } }
+@media (max-width: 359px) {
+  .can-swap #corner { gap: 6px; }
+  .can-swap #corner button, [data-screen="swap"] #restart { padding: 0 10px; font-size: 14px; }
+  .can-swap #count { font-size: 16px; }
+  .can-swap #title { font-size: 12px; }
+  [data-screen="swap"] #count { font-size: 15px; }
 }
+#restart.to-piece .ball, #restart:not(.to-piece) .back { display: none; }
+@media (max-height: 360px) { /* a phone on its side: just enough room for the button for turning the view below it */
+  #corner { top: calc(var(--header-h) + var(--safe-t) + 6px); }
+  #look, #unknit { bottom: calc(var(--pad-h) + 8px); }
+}
+@media (max-height: 315px) { #corner { right: 140px; } }
 @media (max-height: 700px) { /* the chart takes room: only the icons, on the side where no yarn is moved */
   [data-screen="knit"].reading :is(#look, #unknit) { width: 44px; padding: 0; justify-content: center; }
   [data-screen="knit"].reading #look { left: 16px; right: auto; }
@@ -151,13 +164,18 @@ svg { display: block; flex: none; }
   [data-screen="knit"].reading.looking #look { width: auto; padding: 0 16px 0 13px; }
   [data-screen="knit"].reading.looking #look span { position: static; clip-path: none; }
 }
-#look:active, #restart:active, #unknit:active, #next button:active, #sizes button:active, #fabrics button:active, #yarns button:active, #learn:active, #charts:active, #rest:active, #shelf button:active { transform: scale(0.97); }
-.is-turning #look, .is-turning #restart { visibility: hidden; }
+@media (max-height: 480px) and (min-width: 600px) { /* a phone on its side: the chart lies beside the stitch, so the icons go to the other side */
+  [data-screen="knit"].reading #look { left: auto; right: 16px; }
+  [data-screen="knit"].reading #unknit { left: auto; right: 68px; }
+  .reading #coming { display: none; }
+}
+#look:active, #unknit:active, #corner button:active, #next button:active, #sizes button:active, #fabrics button:active, .strip button:active, #learn:active, #charts:active, #rest:active, #shelf button:active { transform: scale(0.97); }
+.is-turning #look, .is-turning #corner { visibility: hidden; }
 .looking #moves { opacity: 0.35; }
 
 /* ── BETWEEN ROWS, AND BEFORE THE FIRST ONE ── */
 #guidePanel, #rowEnd, #start { visibility: hidden; opacity: 0; transition: opacity 0.25s; }
-[data-screen="knit"] #guidePanel, [data-screen="wait"] #rowEnd, [data-screen="card"] #rowEnd, [data-screen="ending"] #rowEnd, [data-screen="piece"] #rowEnd, [data-screen="start"] #start, [data-screen="yarn"] #start { visibility: visible; opacity: 1; }
+[data-screen="knit"] #guidePanel, [data-screen="wait"] #rowEnd, [data-screen="card"] #rowEnd, [data-screen="ending"] #rowEnd, [data-screen="piece"] #rowEnd, [data-screen="start"] #start, [data-screen="yarn"] #start, [data-screen="swap"] #start { visibility: visible; opacity: 1; }
 #rowEnd, #start { position: absolute; left: 16px; right: 16px; top: 12px; text-align: center; }
 #start { z-index: 2; } /* above the area for dragging, which covers the whole screen */
 #rowDone { font-size: 22px; font-weight: 700; line-height: 1.35; }
@@ -182,22 +200,23 @@ svg { display: block; flex: none; }
   font-size: 13px; font-weight: 500; line-height: 1.25; color: var(--ink2); background: var(--field); transition: transform 0.12s;
 }
 #fabrics button { min-height: 62px; gap: 3px; font-size: 14px; font-weight: 700; color: var(--ink); }
-#fabrics svg { color: var(--terracotta); }
-#fabrics .m-grid { fill: none; stroke: currentColor; stroke-width: 1; }
-#fabrics .m-dark { fill: currentColor; }
+:is(#fabrics, #patterns) svg { color: var(--terracotta); }
+:is(#fabrics, #patterns) .m-grid { fill: none; stroke: currentColor; stroke-width: 1; }
+:is(#fabrics, #patterns) .m-dark { fill: currentColor; }
 /* The charts: two rows of three, so the panel is higher */
 .charting[data-screen="start"] { --pad-h: calc(222px + var(--safe-b)); }
 .charting #fabrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .charting #fabrics button { min-height: 56px; gap: 2px; }
 #sizes b { font-size: 22px; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
-/* The yarns: a row to swipe, as wide as the screen */
-#yarns { display: flex; justify-content: safe center; gap: 8px; margin: 8px -16px; padding: 0 16px; overflow-x: auto; scrollbar-width: none; touch-action: pan-x; }
-#yarns::-webkit-scrollbar { display: none; }
-#yarns button {
+/* The yarns, or the fabrics for the piece on the needles: a row to swipe, as wide as the screen */
+.strip { display: flex; justify-content: safe center; gap: 8px; margin: 8px -16px; padding: 0 16px; overflow-x: auto; scrollbar-width: none; touch-action: pan-x; }
+.strip::-webkit-scrollbar { display: none; }
+.strip button {
   flex: none; width: 78px; min-height: 62px; padding: 4px 0 6px; border-radius: 16px; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: space-between;
   font-size: 13px; font-weight: 700; line-height: 1.25; background: var(--field); transition: transform 0.12s;
 }
-#yarns button[aria-pressed="true"] { box-shadow: inset 0 0 0 2.5px var(--terracotta); }
+#patterns button { padding-top: 6px; }
+.strip button[aria-pressed="true"] { box-shadow: inset 0 0 0 2.5px var(--terracotta); }
 #yarns i { width: 78px; height: 34px; background: url("./yarns.webp") 0 calc(var(--i) * 100% / 7) / 100% 800%; } /* made with tools/yarn-pictures.js */
 #more { display: flex; justify-content: center; gap: 10px; }
 #learn, #charts { min-height: 44px; padding: 0 20px; border-radius: 22px; font-size: 15px; font-weight: 700; line-height: 1.1; background: var(--soft); transition: transform 0.12s; }
@@ -216,12 +235,12 @@ svg { display: block; flex: none; }
 #shelf button { flex: none; width: 76px; height: 76px; border-radius: 18px; overflow: hidden; font-size: 14px; font-weight: 700; color: var(--ink); background: var(--field); box-shadow: 0 2px 10px rgba(43, 27, 22, 0.2); }
 #shelf img { display: block; width: 76px; height: 76px; object-fit: cover; pointer-events: none; }
 
-[data-screen="start"] #look, [data-screen="yarn"] #look, [data-screen="card"] #look, [data-screen="piece"] #look, [data-screen="ending"] :is(#look, #restart) { display: none; }
+[data-screen="start"] #look, [data-screen="yarn"] #look, [data-screen="swap"] #look, [data-screen="card"] #look, [data-screen="piece"] #look, [data-screen="ending"] :is(#look, #corner) { display: none; }
 body:not([data-screen="knit"]) #show { visibility: hidden; }
 [data-screen="piece"] #area { cursor: grab; }
 
 #failed { position: absolute; z-index: 4; inset: 30% 24px auto; padding: 20px; border-radius: 18px; background: var(--paper); font-size: 15px; line-height: 1.6; }
-.no-3d :is(#pad, #hill, #area, #guide, #show, #look, #unknit, #feel, #next, #shelf, #restart) { display: none; }
+.no-3d :is(#pad, #hill, #area, #guide, #show, #look, #unknit, #feel, #next, #shelf, #corner) { display: none; }
 #speed { position: absolute; z-index: 5; left: 0; right: 0; top: calc(var(--header-h) + var(--safe-t) + 2px); text-align: center; font-size: 11px; color: var(--bar-ink); font-variant-numeric: tabular-nums; pointer-events: none; }
 
 @media (prefers-reduced-motion: reduce) { #guidePanel, #rowEnd, #start { transition: none; } }

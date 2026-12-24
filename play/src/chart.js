@@ -8,12 +8,12 @@ export const fromBack = (r) => r % 2 === 0;
 /** The row to read now, or next. */
 export const rowToRead = (work) => (work.phase === 'cast' ? 1 : work.waiting ? work.row + 1 : work.row);
 
-/** Row `r` from right to left: { purl, how: the sign, state: 'made' | 'now' | 'todo', wrong: something else was made }. */
+/** Row `r` of the piece, in whichever fabric it is, from right to left: { purl, how: the sign, state: 'made' | 'now' | 'todo', wrong: something else was made }. */
 export function chartRow(work, r) {
-  const { stitches, fabric } = work, made = work.rowOf(r)?.length ?? 0, wrong = new Set(work.misreads(r));
+  const { stitches } = work, [fabric, own] = work.rowIn(r), { at, how } = FABRICS[fabric], made = work.rowOf(r)?.length ?? 0, wrong = new Set(work.misreads(r));
   return Array.from({ length: stitches }, (_, c) => {
     const i = fromBack(r) ? stitches - 1 - c : c; // in the order of knitting
-    return { purl: FABRICS[fabric].at(r, c, stitches), how: FABRICS[fabric].how?.(r, c, stitches), state: i < made ? 'made' : i === made && r === work.row && work.phase === 'knit' ? 'now' : 'todo', wrong: wrong.has(i) };
+    return { purl: at(own, c, stitches), how: how?.(own, c, stitches), state: i < made ? 'made' : i === made && r === work.row && work.phase === 'knit' ? 'now' : 'todo', wrong: wrong.has(i) };
   });
 }
 

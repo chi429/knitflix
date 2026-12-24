@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Knitting, FABRICS } from '../src/stitches.js';
 import { pathPoint, traceStep, isTug, tugWay, routeOf, routeNow, Thumb } from '../src/trace.js';
+import { handle } from '../src/paths.js';
 
 const start = (fabric, stitches = 8) => { const k = new Knitting({ stitches, phase: 'knit', fabric }); k.front = k.purl; return k; };
 /** Do whatever comes next until the row is finished. Returns the moves in order. */
@@ -160,6 +161,17 @@ test('plain straight strokes are enough for a purl stitch', () => {
   for (const [move, list] of Object.entries(strokes)) for (const tilt of [-0.2, 0, 0.2]) {
     const k = piece({ move });
     assert.equal(touch(k, ...list.map(([x, y]) => turned(x, y, tilt)))[0]?.move, move, `${move}, ${tilt}`);
+  }
+});
+
+test('one straight drag from the beginning of the line to its arrow makes the step, knit or purl', () => {
+  for (const rows of [2, 3]) for (const move of ['in', 'pull', 'off']) for (const tilt of [-0.1, 0, 0.1]) for (const long of [0.95, 1, 1.1]) {
+    const k = piece({ fabric: 'stockinette', rows, move }), route = routeNow(k), [a, b] = [handle(route, 0), handle(route, 1)];
+    assert.equal(touch(k, turned(long * (b[0] - a[0]), long * (a[1] - b[1]), tilt))[0]?.move, move, `${route}, ${long} of the way, ${tilt}: only ${k.progress.toFixed(2)}`);
+  }
+  for (const rows of [2, 3]) { // but pulling through halfway is not enough
+    const k = piece({ fabric: 'stockinette', rows, move: 'pull' }), route = routeNow(k), [a, b] = [handle(route, 0), handle(route, 1)];
+    assert.deepEqual(touch(k, [0.6 * (b[0] - a[0]), 0.6 * (a[1] - b[1])]), [], route);
   }
 });
 

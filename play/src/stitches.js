@@ -77,6 +77,7 @@ export const LOOSE = 1.3;  // size of a loop that has just come off the needle; 
 export const TIGHT = 0.8;  // pulled as far as it goes
 const LEFT_ALONE = 1.1;    // not pulled: knitting on takes up most of the slack
 const NEARLY = 0.88;       // this far through a move, lifting the thumb finishes it
+const THROUGH = 0.76;      // the same for pulling through: the new loop has come out, only the needle's little hook is left
 const RUNS = 2;            // a dropped stitch comes undone this many rows down, but never past the cast-on
 const LET_OUT = 1.2;       // size of a loop after its extra wrap was dropped
 export const AIRY = 1.12;         // a yarn over is left as it is: nobody pulls a hole shut
@@ -372,7 +373,7 @@ export class Knitting {
 
   /** The thumb is lifted: a move that is nearly done finishes itself. */
   settle() {
-    return this.progress >= NEARLY ? this.advance(1.001 - this.progress) : [];
+    return this.progress >= (this.moveName === 'pull' ? THROUGH : NEARLY) ? this.advance(1.001 - this.progress) : [];
   }
 
   /** The last stitch has been looked at: the row is done. */

@@ -84,8 +84,9 @@ export function traceStep(move, progress, dx, dy, following) {
       }
     }
   }
-  // The thumb has turned the corner into the next move: finish this one.
-  if (following && progress > 0.4) {
+  // The thumb has turned the corner into the next move: finish this one. Not a yarn over: that begins the same way as what
+  // comes after it, so one stroke down would send the yarn all the way round.
+  if (following && progress > 0.4 && move !== 'yo') {
     const next = Math.max(along(following, 0.05), along(following, 0.2));
     if (next > 0.8 && next > along(move, progress) + 0.2) step = Math.max(step, size * CORNER);
   }

@@ -258,6 +258,14 @@ test('plain straight strokes are enough', () => {
   }
 });
 
+test('one straight stroke never takes the yarn all the way round', () => {
+  for (let angle = 0; angle < 2 * Math.PI; angle += 0.1) for (const move of ['yo', 'wrap']) {
+    const k = piece(2, move === 'yo' ? 3 : 1);
+    while (k.moveName !== move) k.advance(1.001);
+    assert.deepEqual(touch(k, [6 * Math.cos(angle), 6 * Math.sin(angle)]).filter((e) => e.type === 'move'), [], `${move}, ${angle.toFixed(1)}`);
+  }
+});
+
 test('in lace too, going on is never mistaken for pulling the yarn', () => {
   const seen = new Set();
   for (const done of [1, 2, 3, 5]) { // a stitch is finished; what comes next is: a plain one, a decrease, a yarn over

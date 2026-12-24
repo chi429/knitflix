@@ -33,29 +33,29 @@ export function pathPoint(move, progress) {
   };
 }
 
-/** The name of a movement's path: some moves of a purl stitch go another way. */
+/** The name of a movement's path: some moves of a purl stitch go another way, and so does the needle into two loops. */
 const PURLED = new Set(['in', 'wrap', 'miswrap', 'pull', 'off', 'tug']);
-export const routeOf = (name, purl) => (purl && PURLED.has(name) ? `${name}P` : name);
+export const routeOf = (name, purl, how) => (purl && PURLED.has(name) ? `${name}P` : how === 'two' && name === 'in' ? 'inTwo' : name);
 /** The path of the move that the piece waits for, and of the one after it. */
-export const routeNow = (work) => routeOf(work.moveName, work.purl);
-const routeNext = ({ following }) => following && routeOf(following.name, following.purl);
+export const routeNow = (work) => routeOf(work.moveName, work.purl, work.how);
+const routeNext = ({ following }) => following && routeOf(following.name, following.purl, following.how);
 
 const way = (x, y) => [x / Math.hypot(x, y), y / Math.hypot(x, y)];
 /** Which way the yarn is pulled: when it hangs behind the needles, or in front of them. */
 export const tugWay = (front) => (front ? way(PULL_FRONT[0], -PULL_FRONT[1]) : way(PULL[0], -PULL[1]));
 /** What can be done before a stitch, with the yarn behind the needles or in front of them: the needle goes in, or the yarn goes to the other side. */
 export const choices = (front) => (front ? { in: 'inP', carry: 'back' } : { in: 'in', carry: 'front' });
-/** After a stitch: is the thumb pulling the yarn, or starting the next stitch? Whichever way is closer: how that move begins, or where it ends. */
+/** After a stitch: is the thumb pulling the yarn, or starting the next stitch? Whichever way is closer: how that move begins, or where it ends (a yarn over goes all the way round: where it is a little later). */
 export function isTug(dx, dy, work) {
   const tug = tugWay(work?.front);
   return (work?.choosing ? Object.values(choices(work.front)) : [work ? routeNow(work) : 'in']).every((route) => {
-    const { points } = PATH[route], [a, b] = [points[0], points.at(-1)], first = pathPoint(route, 0.1);
+    const { points } = PATH[route], [a, b] = [points[0], points[route === 'yo' ? STEPS >> 2 : STEPS]], first = pathPoint(route, 0.1);
     return [way(b[0] - a[0], b[1] - a[1]), [first.dx, first.dy]].every(([x, y]) => dx * tug[0] + dy * tug[1] > dx * x + dy * y);
   });
 }
 
 const LOOK_AHEAD = [0, 0.08, 0.16, 0.26]; // cutting a corner still counts
-const EASE = { wrap: 1.4, miswrap: 1.4, wrapP: 1.6, miswrapP: 1.6 }; // the wrap is a long way round, so it needs less thumb
+const EASE = { wrap: 1.4, miswrap: 1.4, wrapP: 1.6, miswrapP: 1.6, yo: 1.55 }; // the wrap is a long way round, so it needs less thumb
 const CATCH_UP = 1.8;       // how fast a small thumb circle catches up on the curve...
 const CORNER = 7;         // ...and at a corner
 
@@ -77,7 +77,7 @@ export function traceStep(move, progress, dx, dy, following) {
   for (const ahead of LOOK_AHEAD) step = Math.max(step, along(move, progress + ahead) * size * (EASE[move] ?? 1.2));
 
   // The thumb already points further round the curve: catch up with it.
-  if (/wrap/.test(move)) {
+  if (/wrap|yo/.test(move)) {
     for (let ahead = 0.1; ahead <= 0.4; ahead += 0.05) {
       if (progress + ahead <= 1 && along(move, progress + ahead) > 0.97) {
         step = Math.max(step, Math.min(ahead * length, size * CATCH_UP));
@@ -166,7 +166,7 @@ export class Thumb {
   /** At 挑出 (pull through): off to the right pulls the needle away too early, and left goes round again. */
   #leave(work, angle) {
     if (work.progress > 0.5) return 'on';
-    if (angle > -75 && angle < -3) return 'slip';
+    if (angle > -75 && angle < -3) return work.canSlip ? 'slip' : 'on';
     if (Math.abs(angle) > 145 && work.progress < 0.1 && work.wrapAgain()) return 'again';
     return 'on';
   }

@@ -224,7 +224,7 @@ export class Scene {
   /**
    * @param state { phase, row, done, below, above } what has been knitted, and while binding off
    *              `over` 0..1 = the older loop passes over the newer one, `ending` 0..1 = the yarn is cut.
-   *              `wrong`, `extra`, `slip`, `hook`, `purl`, `front`: see picture().
+   *              `wrong`, `extra`, `slip`, `hook`, `purl`, `front`, `how`, `coming`: see picture().
    *              `fresh` 0..1: how far the yarn has taken the colour of a new row after casting on.
    * @param u     0..4 through the current stitch
    * @param turn  { t: 0..1 while turning, neutral: 0..1 }
@@ -237,7 +237,7 @@ export class Scene {
     const p = picture(cast ? { cast: true, stitches: done, done: 0, below: state.above.slice(0, done), above: [] } : {
       stitches: this.stitches, done, below: state.below, above: state.above, over, ending,
       wrong: state.wrong, extra: state.extra, slip: state.slip, hook: state.hook,
-      purl: state.purl, front: state.front, corner: this.lastPurled[state.row - 2],
+      purl: state.purl, front: state.front, how: state.how, coming: state.coming, corner: this.lastPurled[state.row - 2],
       bound: binding ? Math.max(0, done - (over === undefined ? 1 : 2)) : undefined,
     }, u, { neutral: turn.neutral, angle }, pull);
 

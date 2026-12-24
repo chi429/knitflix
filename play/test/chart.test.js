@@ -5,8 +5,8 @@ import { Knitting, FABRICS, SIZES } from '../src/stitches.js';
 import { chartRow, shownRows, rowToRead, cellSize, drawChart, chartIcon, fromBack } from '../src/chart.js';
 import { pathPoint, routeOf, isTug, tugWay, heading, choices, Thumb } from '../src/trace.js';
 
-const CHARTS = Object.keys(FABRICS).filter((f) => FABRICS[f].chart);
-const start = (fabric = 'heart', stitches = 8) => { const k = new Knitting({ stitches, phase: 'knit', fabric }); k.front = !k.chart && k.purl; return k; };
+const CHARTS = Object.keys(FABRICS).filter((f) => FABRICS[f].chart), FREE = CHARTS.filter((f) => !FABRICS[f].led);
+const start = (fabric = 'heart', stitches = 8) => { const k = new Knitting({ stitches, phase: 'knit', fabric }); k.front = !k.free && k.purl; return k; };
 /** Knit until the row is finished, or until `done` stitches. */
 function wholeRow(k, done = k.stitches) {
   for (let i = 0; i < 400 && !k.waiting && k.done < done; i++) k.advance(1.001);
@@ -128,7 +128,7 @@ test('a misread stitch can be taken back, before and after it is finished', () =
 });
 
 test('a chart piece is saved at every step, with its mistakes', () => {
-  for (const fabric of CHARTS) {
+  for (const fabric of FREE) {
     const k = new Knitting({ stitches: 8, fabric });
     for (const phase of ['knit', 'knit', 'knit', 'knit', 'bind', null]) {
       for (let i = 0; i < 400 && !k.waiting && k.moves.length; i++) {

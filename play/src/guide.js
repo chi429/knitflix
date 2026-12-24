@@ -6,7 +6,7 @@ const NS = 'http://www.w3.org/2000/svg';
 const STEPS = 28;
 // The word "behind" or "front", beside the arrow's end
 const TAG_AT = {
-  in: [-30, -24, 'back'], wrap: [14, 32, 'front'], pull: [-66, 14, 'front'],
+  in: [-30, -24, 'back'], inTwo: [-30, -24, 'back'], yo: [0, -20, 'back'], wrap: [14, 32, 'front'], pull: [-66, 14, 'front'],
   inP: [-30, -24, 'front'], wrapP: [30, 26, 'front'], pullP: [-66, 14, 'back'], front: [0, 24, 'front'], back: [0, -22, 'back'],
 };
 
@@ -26,7 +26,7 @@ const place = (p) => `translate(${p[0].toFixed(1)}px, ${p[1].toFixed(1)}px)`;
 
 /** Is this part of the movement behind the needles, as we look at them? */
 const isBehind = (move, progress, z) => (move === 'wrap' ? progress < 0.52 : move === 'wrapP' ? progress > 0.38 && progress < 0.66
-  : /^(in|pull|front|back)/.test(move) && z < -0.05);
+  : move === 'yo' ? z < 0.1 : /^(in|pull|front|back)/.test(move) && z < -0.05);
 
 export class Guide {
   constructor(svg, words, names) {
@@ -51,12 +51,18 @@ export class Guide {
 
   /** Where each movement runs on the screen. Needed again whenever that changes. `down`, `like`: a dropped stitch, see handle(). */
   measure(project, down = 0, like = {}) {
-    this.routes = Object.fromEntries(ROUTES.map((move) => [move, Array.from({ length: STEPS + 1 }, (_, i) => {
-      const at = handle(move, i / STEPS, down, like);
-      const [x, y] = project(at);
-      // Pulling the loop through ends with a tight turn up to the front: open it, so it reads as a scoop.
-      return [x + (move === 'pull' || move === 'pullP' ? 20 * Math.max(0, i / STEPS - 0.8) * 5 : 0), y, isBehind(move, i / STEPS, at[2])];
-    })]));
+    const edge = this.svg.getBoundingClientRect().width - 18;
+    this.routes = Object.fromEntries(ROUTES.map((move) => {
+      const line = Array.from({ length: STEPS + 1 }, (_, i) => {
+        const at = handle(move, i / STEPS, down, like);
+        const [x, y] = project(at);
+        // Pulling the loop through ends with a tight turn up to the front: open it, so it reads as a scoop.
+        return [x + (move === 'pull' || move === 'pullP' ? 20 * Math.max(0, i / STEPS - 0.8) * 5 : 0), y, isBehind(move, i / STEPS, at[2])];
+      });
+      // On a narrow phone the way round the right needle is drawn a little narrower, so that it stays on the screen.
+      const xs = line.map(([x]) => x), left = Math.min(...xs), right = Math.max(...xs), fit = move === 'yo' && right > edge ? (edge - left) / (right - left) : 1;
+      return [move, fit < 1 ? line.map(([x, y, behind]) => [left + (x - left) * fit, y, behind]) : line];
+    }));
     this.move = null;
   }
 
@@ -86,10 +92,18 @@ export class Guide {
   #draw(line, move, progress, fresh, named) {
     const ahead = this.#ahead(move, progress), end = ahead.at(-1);
     line.casing.setAttribute('d', smoothLine(ahead));
-    // Each part starts where the other stops, so the line has no gap.
-    const part = (behind) => ahead.filter((p, i) => p[2] === behind || (i > 0 && ahead[i - 1][2] === behind));
-    line.behind.setAttribute('d', smoothLine(part(true)));
-    line.front.setAttribute('d', smoothLine(part(false)));
+    // Each part starts where the other stops, so the line has no gap. It can go behind more than once.
+    const parts = (behind) => {
+      const runs = [];
+      ahead.forEach((p, i) => {
+        const mine = p[2] === behind, after = i > 0 && ahead[i - 1][2] === behind;
+        if (mine && !after) runs.push([]);
+        if (mine || after) runs.at(-1).push(p);
+      });
+      return runs.map(smoothLine).join('');
+    };
+    line.behind.setAttribute('d', parts(true));
+    line.front.setAttribute('d', parts(false));
     line.bead.style.transform = place(ahead[0]);
 
     if (!fresh) return;
@@ -112,7 +126,7 @@ export class Guide {
     this.running = this.bead.animate([
       frame(ahead[0], 0, 0), frame(ahead[0], 0.12), ...ahead.slice(1).map((p, i) => frame(p, 0.12 + 0.63 * ((i + 1) / last))),
       frame(ahead[last], 0.82), frame(ahead[last], 0.92, 0), frame(ahead[last], 1, 0),
-    ], { duration: /wrap|over/.test(move) ? 2600 : 1900, iterations: 2 });
+    ], { duration: /wrap|over|yo/.test(move) ? 2600 : 1900, iterations: 2 });
     return this.running.finished.catch(() => null); // stopped by a touch
   }
 

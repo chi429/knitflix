@@ -5,7 +5,7 @@ export const TEXT = {
     show: '示範一針', inFront: '前面', behind: '後面',
     start: '新嘅一件', row: (r) => `第 ${r} 行`, casting: '起針', binding: '收針', size: (s, r) => `${s} 針 × ${r} 行`,
     ask: '起幾多針？', width: { 8: '窄', 12: '啱啱', 16: '闊', 20: '好闊' },
-    askFabric: '織咩花樣？', fabric: { garter: '起伏針', stockinette: '平針', rib: '鬆緊針', moss: '桂花針', blocks: '方格', heart: '心心' },
+    askFabric: '織咩花樣？', fabric: { garter: '起伏針', stockinette: '平針', rib: '鬆緊針', moss: '桂花針', blocks: '方格', heart: '心心', lace: '通花' },
     askChart: '跟邊張圖解織？', charts: '跟圖解織',
     // The yarns: the name, and how to tell it from the others.
     askYarn: '用邊隻線？', castOn: '開始起針', fibre: {
@@ -14,7 +14,7 @@ export const TEXT = {
       alpaca: ['羊駝絨', '捻得鬆，絲滑長毛貼住線身'], mohair: ['馬海毛', '線芯好幼，四圍係蓬鬆長毛'],
       acrylic: ['腈綸', '每股都飽滿均勻，有少少膠光'], angora: ['安哥拉', '兔毛又短又密，蓬到遮住線圈'],
     },
-    knit: '下針 |', purl: '上針 —', // the signs that charts use, as in the app
+    knit: '下針 |', purl: '上針 —', two: '減針 ╱', yo: '掛針 ○', // the signs that charts use, as in the app
     // Following a chart. A row is knitted from the front or from the back.
     side: { front: '正面行 ←', back: '底面行 →' }, yarn: '撥線？',
     read: { front: '睇圈住嗰格：| 織下針，— 織上針', back: '底面要倒轉織：| 織上針，— 織下針' },
@@ -22,9 +22,10 @@ export const TEXT = {
     misread: (purl, back) => `${back ? '底面行，' : ''}圖解嘅 ${purl === back ? '|' : '—'} 要織${purl ? '上針，條線要喺前面' : '下針，條線要喺後面'}`,
     next: (r) => `跟住：第 ${r} 行`,
     nextRow: { front: '跟住織正面：由右讀到左，照符號織', back: '跟住織底面：由左讀到右，符號要倒轉織' },
+    nextLace: { front: '跟住織正面：╱ 減針，○ 掛針，我會帶住你', back: '跟住織底面：成行都係上針，好易' },
     differs: (n) => `有 ${n} 針同圖解唔同，圖解上有紅點`, complete: '圖案完整喇！可以收針，或者照織落去',
     same: '同圖解一模一樣！已經放入作品櫃', chartLabel: (r, back) => `圖解，而家讀第 ${r} 行，${back ? '由左到右' : '由右到左'}`,
-    demo: '示範緊，撳一下就到你織', yours: '到你喇！喺邊度拖都得，跟住箭嘴方向',
+    demo: '示範緊，撳一下就到你織', yours: '到你喇！喺邊度拖都得，跟住箭嘴方向', yourTurn: '睇完喇，呢針由你嚟織',
     rest: (n) => `識咗？幫我起埋其餘 ${n} 針`,
     front: '撥線', back: '撥線', in: '入針', wrap: '繞線', pull: '挑出', off: '脫針', tug: '拉線', place: '套上', over: '套過',
     hook: '鈎上', lift: '掛返', unknit: '退一針', rungs: (n) => `識咗？幫我鈎埋其餘 ${n} 格`,
@@ -54,6 +55,7 @@ export const TEXT = {
     },
     look: '轉角度', lookBack: '返去織', looking: '拖動畫面，轉去唔同角度睇下',
     bring: { front: '下一針係上針，要先將線撥去前面', back: '下一針係下針，要先將線撥返去後面' },
+    comes: { two: '下一針係減針 ╱：兩個線圈一齊織', yo: '下一針係掛針 ○：毛線繞右針一圈' },
     optional: '唔想拉？直接入下一針都得', again: '想再緊啲？可以再拉。啱就入下一針',
     loose: '鬆咗啲', right: '啱啱好', tight: '緊咗啲',
     hint: {
@@ -66,6 +68,12 @@ export const TEXT = {
       tug: '拉一拉{new 新毛線}，睇下鬆緊啱唔啱',
       front: '下一針係上針：將{new 毛線}由兩支針中間撥去前面',
       back: '下一針係下針：將{new 毛線}由兩支針中間撥返去後面',
+      yo: '掛針：{new 新毛線}由兩支針中間去前面，繞過右針返去後面',
+    },
+    twoHint: {
+      in: '減針：右針一次過穿入兩個{old 舊線圈}，去到左針後面',
+      pull: '右針帶住{new 新線圈}，由兩個{old 舊線圈}中間拉返出嚟',
+      off: '右針向右移，兩個{old 舊線圈}一齊甩出左針',
     },
     purlHint: {
       in: '右針由右邊穿入{old 舊線圈}，喺左針前面出嚟',
@@ -75,6 +83,7 @@ export const TEXT = {
     castHint: { in: '右針穿入{old 最尾嘅線圈}，去到左針後面', tug: '拉一拉毛線，睇下鬆緊啱唔啱' },
     castDone: (n) => `起好 ${n} 針`, castNote: {
       garter: '全部織下針，每行都由右邊織到左邊', stockinette: '一行下針，一行上針。正面會滑，底面會起粒', rib: '兩針下針、兩針上針，織出一條條直坑',
+      lace: '○ 多一針又留個窿，隔籬 ╱ 就減返一針，所以針數唔變',
     }, castNoteChart: '圖解由下面讀上去。第 1 行係正面，由右讀到左', firstRow: '開始織第 1 行',
     done: (r) => `第 ${r} 行織好`, turn: '反轉，織下一行', turnKnit: '反轉，織下針行', turnPurl: '反轉，織上針行', bindOff: '收針',
     even: '好平均！', good: '幾平均，慢慢嚟。', lively: '鬆緊唔一，好有手織味。',
@@ -90,7 +99,7 @@ export const TEXT = {
     show: 'Show me a stitch', inFront: 'front', behind: 'behind',
     start: 'A new piece', row: (r) => `Row ${r}`, casting: 'Cast on', binding: 'Bind off', size: (s, r) => `${s} stitches × ${r} rows`,
     ask: 'How many stitches?', width: { 8: 'narrow', 12: 'medium', 16: 'wide', 20: 'wider' },
-    askFabric: 'Which fabric?', fabric: { garter: 'Garter', stockinette: 'Stockinette', rib: 'Ribbing', moss: 'Seed stitch', blocks: 'Blocks', heart: 'Hearts' },
+    askFabric: 'Which fabric?', fabric: { garter: 'Garter', stockinette: 'Stockinette', rib: 'Ribbing', moss: 'Seed stitch', blocks: 'Blocks', heart: 'Hearts', lace: 'Lace' },
     askChart: 'Which chart?', charts: 'Follow a chart',
     askYarn: 'Which yarn?', castOn: 'Cast on', fibre: {
       merino: ['Merino', 'Round and springy, it knits up evenly'], cashmere: ['Cashmere', 'Two soft plies under a short down'],
@@ -98,16 +107,17 @@ export const TEXT = {
       alpaca: ['Alpaca', 'Silky long hairs along a loose twist'], mohair: ['Mohair', 'A thin core in a cloud of long hair'],
       acrylic: ['Acrylic', 'Plump, even plies with a plastic shine'], angora: ['Angora', 'Dense fluff that hides the stitches'],
     },
-    knit: 'knit |', purl: 'purl —',
+    knit: 'knit |', purl: 'purl —', two: 'decrease ╱', yo: 'yarn over ○',
     side: { front: 'front row ←', back: 'back row →' }, yarn: 'Yarn?',
     read: { front: 'Look at the ringed square: knit |, purl —', back: 'On the back, swap them: purl |, knit —' },
     yarnSide: 'To knit, yarn behind. To purl, yarn in front',
     misread: (purl, back) => `${back ? 'On the back, ' : 'In the chart, '}${purl === back ? '|' : '—'} is a ${purl ? 'purl: yarn in front' : 'knit: yarn behind'}`,
     next: (r) => `Next: row ${r}`,
     nextRow: { front: 'Next, the front: read right to left, as drawn', back: 'Next, the back: read left to right, and swap the signs' },
+    nextLace: { front: 'Next, the front: ╱ decrease, ○ yarn over. I will guide you', back: 'Next, the back: purl every stitch, a restful row' },
     differs: (n) => `${n} ${n === 1 ? 'stitch differs' : 'stitches differ'} from the chart: see the red ${n === 1 ? 'dot' : 'dots'}`, complete: 'The pattern is complete: bind off, or knit on',
     same: 'Just like the chart! It is on your shelf', chartLabel: (r, back) => `Chart, now at row ${r}, read from ${back ? 'left to right' : 'right to left'}`,
-    demo: 'Demo: touch to take over', yours: 'Your turn! Drag anywhere, follow the arrow',
+    demo: 'Demo: touch to take over', yours: 'Your turn! Drag anywhere, follow the arrow', yourTurn: 'That was it. Now you make this one',
     rest: (n) => `Got it? Cast on the other ${n} for me`,
     front: 'Yarn', back: 'Yarn', in: 'In', wrap: 'Wrap', pull: 'Pull', off: 'Off', tug: 'Snug', place: 'Place', over: 'Over',
     hook: 'Hook', lift: 'Put back', unknit: 'Undo a stitch', rungs: (n) => `Got it? Hook up the other ${n} for me`,
@@ -136,6 +146,7 @@ export const TEXT = {
     },
     look: 'Turn view', lookBack: 'Back to knitting', looking: 'Drag to look from another angle',
     bring: { front: 'Next is a purl: yarn to the front first', back: 'Next is a knit: yarn to the back first' },
+    comes: { two: 'Next, a decrease ╱: knit two loops together', yo: 'Next, a yarn over ○: once round the right needle' },
     optional: 'Happy as it is? Just start the next stitch', again: 'Pull again if you like, or start the next stitch',
     loose: 'A bit loose', right: 'Just right', tight: 'A bit tight',
     hint: {
@@ -148,6 +159,12 @@ export const TEXT = {
       tug: 'Pull the {new new yarn} to set how tight the stitch is',
       front: 'Next is a purl: bring the {new yarn} between the needles to the front',
       back: 'Next is a knit: take the {new yarn} between the needles to the back',
+      yo: 'Yarn over: bring the {new yarn} to the front, then over the right needle to the back',
+    },
+    twoHint: {
+      in: 'Decrease: push the right needle into two {old old loops} at once, behind the left needle',
+      pull: 'Pull the {new new loop} through both {old old loops} to the front',
+      off: 'Move right, and both {old old loops} slip off the left needle',
     },
     purlHint: {
       in: 'From the right, push the needle into the {old old loop} and out in front',
@@ -157,6 +174,7 @@ export const TEXT = {
     castHint: { in: 'Push the right needle into the {old last loop}, behind the left needle', tug: 'Pull the yarn to set how tight the loop is' },
     castDone: (n) => `${n} stitches cast on`, castNote: {
       garter: 'Knit every stitch, from right to left', stockinette: 'One row knit, one row purl: smooth in front, bumpy behind', rib: 'Two knit, two purl, for a stretchy fabric of ribs',
+      lace: 'Each ○ adds a stitch and a hole. The ╱ beside it takes one away again',
     }, castNoteChart: 'Read the chart from the bottom up. Row 1 is the front: right to left', firstRow: 'Knit row 1',
     done: (r) => `Row ${r} done`, turn: 'Turn, next row', turnKnit: 'Turn, knit row', turnPurl: 'Turn, purl row', bindOff: 'Bind off',
     even: 'Lovely and even.', good: 'Nicely even.', lively: 'Some tight, some loose: properly handmade.',

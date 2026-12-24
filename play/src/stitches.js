@@ -18,18 +18,27 @@
 // Every stitch is a knit stitch or a purl stitch (`purl: true`). A purl stitch is a knit stitch seen from the
 // other side, made with the yarn in front of the needles. The fabric says which one comes next. When the player
 // reads it from a chart, the hands decide instead: the yarn in front makes a purl stitch, whatever the chart says.
+//
+// Lace has two more, `how` a stitch is made. They stand side by side, so a row never has more or fewer stitches:
+//   two  the needle goes through two loops at once and makes one stitch of them: a decrease
+//   yo   the yarn goes once round the needle, without a loop: a stitch more, with a hole below it
+// The `two` comes first. Its second loop lies where the `yo` comes, so every column stays where it is.
 
 export const MOVES = {
   cast: ['in', 'wrap', 'pull', 'place'],
   knit: ['in', 'wrap', 'pull', 'off'],
   bind: ['in', 'wrap', 'pull', 'off', 'over'],
 };
+const YARN_OVER = ['yo']; // all in one move
 const HEART = ['...#...', '..###..', '.#####.', '.#####.', '#######', '#######', '###.###', '.##.##.']; // from the bottom up
+const DIAMOND = [[0], [-1, 1], [-2, 2], [-1, 1]]; // where the holes are in each row from the front, counted from the middle
 /**
  * The fabrics, as a chart shows them: always seen from the front. `at(r, c, stitches)` says if a purl stitch shows
  * in row `r` (from 1, bottom up) at stitch `c` (from 0, right to left). `rows` = after how many rows it repeats.
  * `chart: true`: the player reads it from the chart. Its rows repeat after an even number, so that the odd ones are always knitted
  * from the front. `ends(r)`: after row `r` the pattern is complete, a good moment to bind off. Pieces have 4, 8, 12... stitches.
+ * `how(r, c, stitches)`: 'two' or 'yo', only in rows from the front, a 'yo' always right after a 'two', and neither at an edge.
+ * `led: true`: there is a chart, but the game says what comes next. A stitch forgotten in lace would change every row after it.
  */
 export const FABRICS = {
   garter: { rows: 2, at: (r) => r % 2 === 0 },     // every row knitted: ridges on both sides
@@ -41,12 +50,19 @@ export const FABRICS = {
     const y = (r - 1) % 10 - 2, x = c - (stitches % 8) / 2;
     return y >= 0 && x >= 0 && x < stitches - (stitches % 8) && HEART[y][x % 8] === '#';
   } },
+  lace: { rows: 8, chart: true, led: true, ends: (r) => r > 8 && r % 8 === 2, at: () => false, how: (r, c, stitches) => { // diamonds of holes, one on top of the other
+    const holes = r % 2 ? DIAMOND[((r - 1) / 2) % 4] : [], first = (stitches % 8) / 2;
+    const hole = (x) => x >= 0 && x < stitches - (stitches % 8) && holes.includes((x % 8) - 4);
+    return hole(c - first) ? 'yo' : hole(c - first + 1) ? 'two' : undefined;
+  } },
 };
 /** Is stitch number `i` of a row to be purled? Rows go back and forth: the even ones are knitted from the back, where every stitch looks the other way round. */
 export function purlAt(fabric, row, i, stitches) {
   const { at } = FABRICS[fabric];
   return row % 2 ? at(row, i, stitches) : !at(row, stitches - 1 - i, stitches);
 }
+/** How is it made: 'two', 'yo', or one stitch in one loop? */
+export const howAt = (fabric, row, i, stitches) => (row % 2 ? FABRICS[fabric].how?.(row, i, stitches) : undefined);
 /** The fibres of the app's Wiki, in the same order. They look different (fibres.js), but are all knitted the same way. */
 export const FIBRES = ['merino', 'cashmere', 'cotton', 'linen', 'alpaca', 'mohair', 'acrylic', 'angora'];
 const MENDING = ['hook', 'lift']; // picking up a dropped stitch: one 'hook' for each rung, then back on the needle
@@ -58,18 +74,19 @@ const LEFT_ALONE = 1.1;    // not pulled: knitting on takes up most of the slack
 const NEARLY = 0.88;       // this far through a move, lifting the thumb finishes it
 const RUNS = 2;            // a dropped stitch comes undone this many rows down, but never past the cast-on
 const LET_OUT = 1.2;       // size of a loop after its extra wrap was dropped
+export const AIRY = 1.12;         // a yarn over is left as it is: nobody pulls a hole shut
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
-// Saved as a number, or as text with the first letter of its kind, and p for purl: 1.1 or "1.1t" or "1.1tp"
-const KINDS = { t: 'turned', d: 'double', g: 'gap', o: 'off' };
-const pack = (row) => row.map(({ size, kind, purl }) => { const n = Math.round(size * 100) / 100; return kind || purl ? `${n}${kind?.[0] ?? ''}${purl ? 'p' : ''}` : n; });
+// Saved as a number, or as text with the first letter of its kind, a sign for how it was made, and p for purl: 1.1 or "1.1t" or "1.1tp" or "1.1/"
+const KINDS = { t: 'turned', d: 'double', g: 'gap', o: 'off' }, HOWS = { '/': 'two', '+': 'yo' }, SIGN = { two: '/', yo: '+' };
+const pack = (row) => row.map(({ size, kind, how, purl }) => { const n = Math.round(size * 100) / 100; return kind || how || purl ? `${n}${kind?.[0] ?? ''}${SIGN[how] ?? ''}${purl ? 'p' : ''}` : n; });
 const unpack = (row) => row.map((s) => {
   if (typeof s !== 'string') return { size: s };
-  const [, size, kind, purl] = s.match(STITCH);
-  return { size: +size, ...(kind && { kind: KINDS[kind] }), ...(purl && { purl: true }) };
+  const [, size, kind, how, purl] = s.match(STITCH);
+  return { size: +size, ...(kind && { kind: KINDS[kind] }), ...(how && { how: HOWS[how] }), ...(purl && { purl: true }) };
 });
-const STITCH = /^(\d(?:\.\d+)?)([tdgo]?)(p?)$/;
+const STITCH = /^(\d(?:\.\d+)?)([tdgo]?)([/+]?)(p?)$/;
 const isStitch = (s) => (typeof s === 'string' ? STITCH.test(s) && isStitch(parseFloat(s)) : typeof s === 'number' && s >= 0.5 && s <= 2);
 
 export class Knitting {
@@ -96,16 +113,23 @@ export class Knitting {
     else this.finished.push(Array.from({ length: stitches }, () => ({ size: 1 })));
   }
 
-  get moves() { return this.ladder ? MENDING : MOVES[this.phase] ?? []; }
+  get moves() { return this.ladder ? MENDING : this.movesOf(this.done); }
+  /** The moves of stitch number `i` of this row. */
+  movesOf(i) { return this.howOf(i) === 'yo' ? YARN_OVER : MOVES[this.phase] ?? []; }
   get moveName() { const { ladder } = this; return ladder ? MENDING[ladder.length ? 0 : 1] : this.carry ?? this.moves[this.move]; }
-  /** The move after this one, whatever stitch it belongs to: { name, purl }. */
+  /** The move after this one, whatever stitch it belongs to: { name, purl, how }. */
   get following() {
     if (this.ladder) return null;
-    if (this.carry) return { name: 'in', purl: this.purl };
-    if (this.move + 1 < this.#length(this.done)) return { name: this.moves[this.move + 1], purl: this.purl };
+    const { how } = this, next = this.howOf(this.done + 1);
+    if (this.carry) return { name: 'in', purl: this.purl, ...(how && { how }) };
+    if (this.move + 1 < this.#length(this.done)) return { name: this.moves[this.move + 1], purl: this.purl, ...(how && { how }) };
     const purl = this.#planned(this.done + 1);
-    return { name: purl === this.front ? this.moves[0] : purl ? 'front' : 'back', purl };
+    return { name: purl === this.front ? this.movesOf(this.done + 1)[0] : purl ? 'front' : 'back', purl, ...(next && { how: next }) };
   }
+
+  /** How is stitch number `i` of this row made, and the one that is being made or comes next? See howAt(). */
+  howOf(i) { return this.phase === 'knit' && i < this.stitches ? howAt(this.fabric, this.row, i, this.stitches) : undefined; }
+  get how() { return this.howOf(this.done); }
 
   /** Is stitch number `i` of this row a purl stitch? After the last one nothing changes any more. */
   #planned(i) { return this.phase === 'knit' && (i < this.stitches ? purlAt(this.fabric, this.row, i, this.stitches) : this.front); }
@@ -117,16 +141,18 @@ export class Knitting {
     return this.move || this.choice === 'in' ? this.front : this.choice === 'carry' ? !this.front : this.wanted;
   }
   /** Where the yarn is needed once the work has been turned, for a row that is knitted, or bound off. With a chart you have to find out yourself. */
-  frontAfter(phase) { return phase === 'knit' && !this.chart && purlAt(this.fabric, this.row + 1, 0, this.stitches); }
+  frontAfter(phase) { return phase === 'knit' && !this.free && purlAt(this.fabric, this.row + 1, 0, this.stitches); }
   /** The yarn hangs on the wrong side for it: bring it to the 'front' or to the 'back' first, between the needles. */
   get carry() { return this.phase === 'knit' && !this.move && !this.waiting && this.purl !== this.front && !this.ladder ? (this.purl ? 'front' : 'back') : null; }
 
   // ── READING A CHART ───────────────────────────────────────────────────────
 
-  /** Does this piece have a chart that the player reads? */
+  /** Does this piece have a chart? */
   get chart() { return !!FABRICS[this.fabric].chart; }
+  /** And does the game leave it to the player to read it? */
+  get free() { return this.chart && !FABRICS[this.fabric].led; }
   /** Before a stitch is begun it is up to the hands: straight 'in', or first the yarn to the other side ('carry'). */
-  get choosing() { return this.chart && this.phase === 'knit' && !this.waiting && !this.move && !this.ladder && this.done < this.stitches; }
+  get choosing() { return this.free && this.phase === 'knit' && !this.waiting && !this.move && !this.ladder && this.done < this.stitches; }
   /** The hands do this now. Without an argument: what the chart says. */
   choose(what) {
     if (!this.choosing) return;
@@ -134,20 +160,24 @@ export class Knitting {
     if (choice !== this.choice) Object.assign(this, { choice, progress: 0 });
   }
   /** Is the stitch that has been begun another one than in the chart? */
-  get misread() { return this.chart && this.phase === 'knit' && !this.waiting && this.move > 0 && this.front !== this.wanted; }
+  get misread() { return this.free && this.phase === 'knit' && !this.waiting && this.move > 0 && this.front !== this.wanted; }
   /** The rows of the chart that are on the needles or below: 1, 2, 3... Not the cast-on, nor the bind-off. */
   rowOf(r) { return r < 1 || (this.binding && r >= this.row) ? undefined : r === this.row && this.phase === 'knit' ? this.current : this.finished[r]; }
   /** Which stitches of row `r` are not as in the chart? Counted from the needle's tip, as they were knitted. */
   misreads(r) {
-    if (!this.chart) return [];
+    if (!this.free) return [];
     return (this.rowOf(r) ?? []).flatMap(({ purl, kind }, i) => (kind !== 'gap' && !!purl !== purlAt(this.fabric, r, i, this.stitches) ? [i] : []));
   }
 
   /** The stitch of row `q` that is right below the one being knitted. Rows go back and forth. */
   under(q) { return this.finished[q][(this.row - q) % 2 ? this.stitches - 1 - this.done : this.done]; }
-  /** The loop on the left needle that is knitted next. */
-  get next() { return (this.phase === 'knit' || this.phase === 'bind') && this.done < this.stitches ? this.under(this.row - 1) : null; }
-  /** Was that one dropped? Then: the rows in which it came undone, lowest first. */
+  /** The loop on the left needle that is knitted next. A yarn over does not need one. */
+  get next() { return (this.phase === 'knit' || this.phase === 'bind') && this.done < this.stitches && this.how !== 'yo' ? this.under(this.row - 1) : null; }
+  /** All the loops it goes into: two for a decrease. */
+  get loops() { const { next } = this; return !next ? [] : this.how === 'two' ? [next, this.finished.at(-1)[this.stitches - 2 - this.done]] : [next]; }
+  /** One of them came out wrong in the row below: which one, or -1. */
+  get odd() { return this.loops.findIndex(({ kind }) => kind === 'turned' || kind === 'double'); }
+  /** Was the next one dropped? Then: the rows in which it came undone, lowest first. */
   get ladder() {
     const kind = this.next?.kind;
     if (kind !== 'gap' && kind !== 'off') return null;
@@ -159,16 +189,25 @@ export class Knitting {
   get dropped() { return (this.done ? this.current : this.finished.at(-1) ?? []).filter((s) => s.kind === 'gap').length; }
 
   /** How many moves stitch number `i` of this row takes. The first one of a bind-off has nothing to pass over. */
-  #length(i) { return this.binding && i > 0 ? 5 : 4; }
+  #length(i) { return this.howOf(i) === 'yo' ? 1 : this.binding && i > 0 ? 5 : 4; }
   get binding() { return this.phase !== 'cast' && this.phase !== 'knit'; }
 
   /** Moves done in this row, as one number: 2 stitches and half a wrap = 9.5 */
   get total() { return this.#before(this.done) + (this.ladder || this.carry ? 0 : this.move + this.progress); }
-  #before(i) { return this.binding && i > 0 ? 5 * i - 1 : 4 * i; }
+  /** The same, where the stitch that is being made began, and where it will end. */
+  get begin() { return this.#before(this.done); }
+  get beyond() { return this.#before(this.done + 1); }
+  #before(i) {
+    if (this.binding) return i > 0 ? 5 * i - 1 : 0;
+    let sum = 4 * i;
+    if (FABRICS[this.fabric].how) for (let k = 0; k < i; k++) if (this.howOf(k) === 'yo') sum -= 3;
+    return sum;
+  }
 
   /** The other way round: which stitch and how far through it is `total`? */
   at(total) {
     let i = this.binding ? Math.max(0, Math.floor((total + 1 + 1e-9) / 5)) : Math.floor(total / 4 + 1e-9);
+    while (!this.binding && i < this.stitches && this.#before(i + 1) <= total + 1e-9) i++;
     i = Math.min(i, this.stitches);
     return { done: i, u: Math.max(0, total - this.#before(i)) };
   }
@@ -181,6 +220,7 @@ export class Knitting {
       if (amount < 0) return [];
       this.checking = false; // on to the next stitch
     }
+    if (this.how === 'two') while (!this.move && this.odd >= 0) this.fixNext(); // two loops are only knitted together when both sit as they should
     this.progress = Math.max(0, this.progress + amount);
     if (this.ladder) return this.#mend();
     if (this.move === 0) this.#takeUpSlack(this.carry ? 1 : this.progress);
@@ -193,14 +233,15 @@ export class Knitting {
     this.progress = 0;
     this.choice = null;
     this.move += 1;
-    if (this.move === 4) {
-      this.current.push({ size: LOOSE, ...(this.#kind && { kind: this.#kind }), ...(this.purl && { purl: true }) });
+    const { how } = this;
+    if (this.move === (how === 'yo' ? 1 : 4)) {
+      this.current.push({ size: how === 'yo' ? AIRY : LOOSE, ...(this.#kind && { kind: this.#kind }), ...(how && { how }), ...(this.purl && { purl: true }) });
       this.pulled = 0; this.wraps = 1; this.wrong = false;
     }
     if (this.move === this.#length(this.done)) {
       this.move = 0;
       this.done += 1;
-      this.checking = this.phase !== 'bind' && !this.ladder; // no pulling when the next thing to do is picking up a stitch
+      this.checking = this.phase !== 'bind' && !this.ladder && how !== 'yo'; // no pulling when the next thing to do is picking up a stitch
       if (this.ladder) this.#takeUpSlack(1);
       events.push({ type: 'stitch' });
       if (this.phase === 'bind' && this.done === this.stitches) {
@@ -235,18 +276,21 @@ export class Knitting {
     else if (this.wrong) Object.assign(this, { move: 1, progress: 0, wrong: false });
   }
 
-  /** The needles are pulled apart before the new loop is through. All the way, and the old loop slips off. */
+  /** The needles are pulled apart before the new loop is through. All the way, and the old loop slips off. Two together hold on. */
+  get canSlip() { return this.phase === 'knit' && this.moveName === 'pull' && !this.how; }
   slip(amount) {
-    if (this.phase !== 'knit' || this.moveName !== 'pull') return [];
+    if (!this.canSlip) return [];
     this.slipping = clamp(this.slipping + amount, 0, 1);
     if (this.slipping < 1) return [];
     this.#startAgain();
-    const runs = Math.min(RUNS, this.row - 1), was = this.next.kind;
+    const was = this.next.kind;
+    let runs = 0; // in lace it stops at a yarn over, which has no loop below, and at two loops that hold each other
+    while (runs < RUNS && runs < this.row - 1 && !this.under(this.row - 1 - runs).how) runs++;
     if (runs) delete this.next.kind; else Object.assign(this.next, { size: 1, kind: 'off' });
     for (let i = 1; i <= runs; i++) {
       const q = this.row - i, stitch = this.under(q);
       stitch.kind = 'gap';
-      if (this.chart) { // it will be picked up the way the chart has it
+      if (this.free) { // it will be picked up the way the chart has it
         delete stitch.purl;
         if (purlAt(this.fabric, q, this.finished[q].indexOf(stitch), this.stitches)) stitch.purl = true;
       }
@@ -266,9 +310,10 @@ export class Knitting {
     return q === undefined ? [{ type: 'move', move: 'lift' }, { type: 'mended' }] : [{ type: 'move', move: 'hook' }];
   }
 
-  /** Leave a dropped stitch for later. The yarn runs past it, and the ladder gets one more rung. */
+  /** Leave a dropped stitch for later. The yarn runs past it, and the ladder gets one more rung. Not in lace: the next row may need that loop for a decrease. */
+  get canSkip() { return !!this.ladder && !FABRICS[this.fabric].how; }
   skip() {
-    if (!this.ladder) return [];
+    if (!this.canSkip) return [];
     if (this.next.kind === 'off') delete this.next.kind;
     this.front = this.purl; // it runs past on the side where the stitch would have it
     this.current.push({ size: 1, kind: 'gap', ...(this.purl && { purl: true }) });
@@ -279,11 +324,11 @@ export class Knitting {
 
   /** A loop that came out wrong in the row below, before it is knitted: turn it round, or drop its extra wrap. */
   fixNext() {
-    const { next } = this;
-    if (this.move || (next?.kind !== 'turned' && next?.kind !== 'double')) return null;
-    const { kind } = next;
-    delete next.kind;
-    if (kind === 'double') next.size = LET_OUT;
+    const loop = this.loops[this.odd];
+    if (this.move || !loop) return null;
+    const { kind } = loop;
+    delete loop.kind;
+    if (kind === 'double') loop.size = LET_OUT;
     this.progress = 0;
     return kind;
   }
@@ -341,7 +386,7 @@ export class Knitting {
     this.done = 0;
     this.waiting = false;
     this.pulled = 0;
-    this.front = !this.chart && this.purl; // while the work is turned, the yarn goes round its edge to where it is needed
+    this.front = !this.free && this.purl; // while the work is turned, the yarn goes round its edge to where it is needed
   }
 
   /** Cut the yarn and draw the end through the last loop. */
@@ -353,7 +398,7 @@ export class Knitting {
 
   #takeUpSlack(progress) {
     const last = this.current.at(-1);
-    if (last && !this.pulled) last.size = Math.min(last.size, LOOSE + (LEFT_ALONE - LOOSE) * Math.min(1, progress));
+    if (last && !this.pulled && last.how !== 'yo') last.size = Math.min(last.size, LOOSE + (LEFT_ALONE - LOOSE) * Math.min(1, progress));
   }
 
   /** Everything needed to carry on later. A move that was half done starts again. */
@@ -388,7 +433,8 @@ export class Knitting {
       });
       if (k.finished[0]?.some((s) => s.kind && !(s.kind === 'off' && row === 1)) || (phase !== 'knit' && [...(k.finished.at(-1) ?? []), ...k.current].some((s) => s.kind === 'gap' || s.kind === 'off'))) return null;
       k.front = phase === 'knit' && data.front === true;
-      if (k.move && !k.waiting && !k.chart) k.front = k.wanted;
+      if (k.move && !k.waiting && !k.free) k.front = k.wanted;
+      if (!isLace(k)) return null;
       if (k.ladder && move) return null;
       if (k.move >= Math.max(1, k.moves.length) || (k.waiting && k.done < stitches)) return null;
       // A finished row always waits for something, or nothing could happen any more.
@@ -403,16 +449,26 @@ export function swatch(fabric, fibre, stitches = 8) {
   const k = new Knitting({ stitches, phase: 'done', fabric, fibre }), rows = fabric === 'garter' ? 12 : 10;
   k.finished = Array.from({ length: rows + 2 }, (_, r) => Array.from({ length: stitches }, (_, i) => ({
     size: 1 + 0.05 * Math.sin(r * 7.3 + i * 4.1), // by hand, so not all the same
+    ...(r > 0 && r <= rows && howAt(fabric, r, i, stitches) && { how: howAt(fabric, r, i, stitches) }),
     ...(r > 0 && r <= rows && purlAt(fabric, r, i, stitches) && { purl: true }),
   })));
   Object.assign(k, { current: k.finished.at(-1), row: rows + 1, done: stitches });
   return k;
 }
 
+/** Can it be drawn? A `yo` belongs right after a `two`, never at the end of a row, and only in rows from the front; and nothing was left hanging. */
+function isLace(k) {
+  const lace = !!FABRICS[k.fabric].how, signs = (row) => row.map((s) => SIGN[s.how] ?? '.').join('');
+  const fits = (row, r) => (!lace || r % 2 === 0 || (k.binding && r >= k.row) ? /^\.*$/ : row.length === k.stitches ? /^(\.|\/\+)*\.$/ : /^(\.|\/\+)*\/?$/).test(signs(row));
+  const loose = (s) => s.kind === 'gap' || s.kind === 'off';
+  return k.finished.every(fits) && fits(k.current, k.row)
+    && !(lace && (k.current.some(loose) || k.finished.some((row, r) => row.some((s) => (loose(s) && s !== k.under(r)) || (s.how && s.kind === 'gap') || (s.how === 'yo' && s.kind && s.kind !== 'off')))));
+}
+
 export const feel = (size) => (size > 1.07 ? 'loose' : size < 0.93 ? 'tight' : 'right');
 
 export function evenness(all) {
-  const row = all.filter((s) => s.kind !== 'gap');
+  const row = all.filter((s) => s.kind !== 'gap' && s.how !== 'yo');
   if (!row.length) return 'even';
   const mean = row.reduce((sum, s) => sum + s.size, 0) / row.length;
   const spread = Math.sqrt(row.reduce((sum, s) => sum + (s.size - mean) ** 2, 0) / row.length);

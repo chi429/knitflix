@@ -155,7 +155,7 @@ svg { display: block; flex: none; }
 #rowEnd, #start { position: absolute; left: 16px; right: 16px; top: 12px; text-align: center; }
 #start { z-index: 2; } /* above the area for dragging, which covers the whole screen */
 #rowDone { font-size: 22px; font-weight: 700; line-height: 1.35; }
-#rowFeel { font-size: 15px; font-weight: 500; line-height: 1.5; margin-top: 2px; color: var(--ink2); }
+#rowFeel { font-size: 15px; font-weight: 500; line-height: 1.5; margin-top: 2px; color: var(--ink2); text-wrap: balance; }
 #next {
   position: absolute; z-index: 2; left: 50%; bottom: calc(16px + var(--safe-b)); transform: translateX(-50%);
   width: min(100% - 32px, 400px); display: none; gap: 12px;

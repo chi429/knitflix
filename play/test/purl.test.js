@@ -84,7 +84,7 @@ test('a piece with purl stitches is saved at every step', () => {
       k.nextRow(phase);
     }
   }
-  assert.equal(Knitting.load({ ...start('rib').save(), fabric: 'lace' }), null);
+  assert.equal(Knitting.load({ ...start('rib').save(), fabric: 'nonsense' }), null);
   assert.equal(Knitting.load({ ...start('rib').save(), fabric: 'toString' }), null);
 });
 

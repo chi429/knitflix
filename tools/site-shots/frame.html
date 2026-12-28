@@ -1,0 +1,19 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Holds a page at phone width for its picture</title>
+<!-- Used only by tools/site-shots.sh. Chrome's window cannot be narrower than 500px, and the game fills its window,
+     so it is shown in a frame as wide as the app's column. run=explain opens Ref > Explain with the sample pattern. -->
+<style>html, body { margin: 0; background: #E7DAC2; } iframe { display: block; margin: 0 auto; border: 0; width: 430px; height: 900px; }</style>
+<iframe id="f"></iframe>
+<script>
+const q = new URLSearchParams(location.search), f = document.getElementById('f');
+f.src = q.get('to');
+f.onload = () => {
+  if (q.get('run') !== 'explain') return;
+  setTimeout(() => {
+    const d = f.contentDocument;
+    d.querySelector('button[onclick*="pat-ai"]').click();
+    setTimeout(() => { d.querySelector('button[onclick*="patternSample"]').click(); d.getElementById('p-ref').scrollTop = 150; }, 300);
+  }, 600);
+};
+</script>

@@ -1,0 +1,16 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Sets up a picture for the front page</title>
+<!-- Used only by tools/site-shots.sh: puts the look, the language and some knitted rows in place, then opens the page to picture. -->
+<script>
+const q = new URLSearchParams(location.search);
+localStorage.clear();
+localStorage.setItem('knitflix_lang', q.get('lang') || 'zh');
+localStorage.setItem('knitflix_look', JSON.stringify({ look: q.get('look') || 'day', until: Date.now() + 9e8 }));
+// 60 rows of 100, some knitted by day (d) and some by night (n), so the sun shows both yarns
+const log = 'ddddddddnnnnnnddddddddddnnnnnnnnddddddddnnnnnnnndddddddddddd';
+localStorage.setItem('knitflix_rows', String(log.length));
+localStorage.setItem('knitflix_row_log', log);
+localStorage.setItem('knitflix_target', '100');
+location.replace(q.get('to'));
+</script>

@@ -22,13 +22,15 @@ Legacy redirect:
 
 Site: `knitflix.gracelee.me` (Vercel, deploys from `main`).
 
-- `index.html`: the landing page at `/` (for now a redirect to `/app/`)
+- `index.html`: the front page at `/`: what Knitflix is, with a row counter to try, and links to the app and the game. In Chinese and English; the Chinese is written Chinese, not Cantonese. An old link to a tab (`/#rows`) still goes to the app
 - `app/index.html`: the toolkit at `/app/` — six tools, one per URL hash: `#home` `#calc` `#rows` `#shops` `#wiki` `#ref`
-- `play/index.html`: the knitting game at `/play/` (not linked from the app yet, `noindex`)
+- `play/index.html`: the knitting game at `/play/` (linked from the front page as a preview, not from the app yet; `noindex`)
 - `knitflix.html`: redirect for the legacy URL
 - `public/`: served as-is at the domain root (no bundling — the scripts are classic, not modules)
   - `assets/css/tokens.css`: colours and type, with the day and night looks, shared with the knitting game
   - `assets/css/app.css`: app styles (components)
+  - `assets/css/site.css`, `assets/js/site.js`: the front page. It uses the app's `tokens.css`, `look.js` and `art.js`, so it always looks like the app
+  - `assets/site/`: the pictures of the app on the front page's phones. `npm run shots` takes them again (see below)
   - `assets/js/look.js`: day/night look (日織夜織). Day is 6:00 to 18:00; the header button overrides it until the next change
   - `assets/js/art.js`: the drawings (logo, sky, hills, yarn, sheep). Each tool registers its picture in `SCENES`
   - `assets/js/app.js`: app shell (navigation + hash routing, language, look, loading the shop list)
@@ -41,6 +43,16 @@ Site: `knitflix.gracelee.me` (Vercel, deploys from `main`).
 - `vite.config.js`: four HTML entries (`/`, `/app/`, `/play/`, `knitflix.html`), `base: '/'`
 
 Open `http://localhost:5173/app/` in dev.
+
+### Front page pictures
+
+The phones on the front page show pictures of the app: every tab, the pattern explainer and the game, by day and by night, in Chinese and in English. After the app's look or words have changed, take them again:
+
+```bash
+npm run shots
+```
+
+`tools/site-shots.sh` builds the site, opens each screen in Chrome without a window (with a profile of its own, so your own Chrome is left alone) and writes 32 pictures to `public/assets/site/`. It needs macOS and Google Chrome. The row counter in the pictures shows 60 rows of 100; that is set in `tools/site-shots/seed.html`.
 
 ### Shops data (Google Sheet + Apps Script)
 

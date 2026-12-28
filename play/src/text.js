@@ -1,7 +1,7 @@
 // Every word on the screen, in Cantonese and English. {old …} and {new …} get a swatch of that yarn.
 export const TEXT = {
   zh: {
-    title: '織一針', home: '返回工具箱', mute: '關聲', unmute: '開聲', toDay: '轉做日織', toNight: '轉做夜織',
+    title: '日織夜織', home: '返回工具箱', mute: '關聲', unmute: '開聲', toDay: '轉做日織', toNight: '轉做夜織',
     show: '示範一針', inFront: '前面', behind: '後面',
     start: '新嘅一件', row: (r) => `第 ${r} 行`, casting: '起針', binding: '收針', size: (s, r) => `${s} 針 × ${r} 行`,
     ask: '起幾多針？', width: { 8: '窄', 12: '啱啱', 16: '闊', 20: '好闊' },
@@ -148,7 +148,7 @@ export const TEXT = {
     failed: '呢部機開唔到 3D 畫面。試下更新瀏覽器，或者用另一部手機。',
   },
   en: {
-    title: 'Knit one', home: 'Back to the toolkit', mute: 'Sound off', unmute: 'Sound on', toDay: 'Switch to day', toNight: 'Switch to night',
+    title: 'Knit day and night', home: 'Back to the toolkit', mute: 'Sound off', unmute: 'Sound on', toDay: 'Switch to day', toNight: 'Switch to night',
     show: 'Show me a stitch', inFront: 'front', behind: 'behind',
     start: 'A new piece', row: (r) => `Row ${r}`, casting: 'Cast on', binding: 'Bind off', size: (s, r) => `${s} stitches × ${r} rows`,
     ask: 'How many stitches?', width: { 8: 'narrow', 12: 'medium', 16: 'wide', 20: 'wider' },

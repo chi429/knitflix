@@ -1407,6 +1407,7 @@ window.addEventListener('pageshow', (e) => { // shown again after another page o
   followClock();
   drawMute();
 });
+window.addEventListener('storage', () => { followClock(); drawMute(); }); // or in another window
 
 // ── DAY AND NIGHT ───────────────────────────────────────────────────────────
 

@@ -283,11 +283,13 @@
   resized.observe($('#hero'));
   resized.observe($('#pairDay'));
   setInterval(() => { if (LOOK.tick()) draw(); }, 60000); // dusk and dawn arrive while the page is open
-  addEventListener('pageshow', (e) => { // back from the toolkit or the game: the look, language or sound may have been changed there
-    if (!e.persisted) return;
-    try { lang = localStorage.getItem('knitflix_lang') || lang; } catch (err) {}
+  // The look, the language or the sound may have been changed in the toolkit or the game: in another window, or before you came back.
+  function catchUp() {
+    try { lang = localStorage.getItem('knitflix_lang') || lang; } catch (e) {}
     LOOK.tick(); words(); draw();
-  });
+  }
+  addEventListener('pageshow', (e) => { if (e.persisted) catchUp(); });
+  addEventListener('storage', (e) => { if (/_(look|lang|muted)$/.test(e.key)) catchUp(); });
 
   // The opening is for people who come from elsewhere; back from the toolkit or the game, the sun is there already.
   const entry = (performance.getEntriesByType('navigation')[0] || {}).type;

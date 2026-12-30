@@ -9,6 +9,7 @@ window.SOUND = (function () {
   const read = () => { try { muted = localStorage.getItem(KEY) === '1'; } catch (e) {} };
   read();
   addEventListener('pageshow', (e) => { if (e.persisted) read(); }); // it may have been switched on another page
+  addEventListener('storage', read); // or in another window
 
   // Lets the audio go to sleep when nothing has sounded for a while: it would keep the phone busy all evening.
   function stay() {

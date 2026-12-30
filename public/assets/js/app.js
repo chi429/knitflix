@@ -177,13 +177,15 @@ function toggleLook() {
 function followClock() { if (LOOK.tick()) redrawLook(); }
 setInterval(followClock, 60000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) followClock(); });
-window.addEventListener('pageshow', e => { // back from another page of the site: what is switched there counts here too
-  if (!e.persisted) return;
+// The look, the language or the sound may have been changed on another page of the site: in another window, or before you came back.
+function catchUp() {
   followClock();
   let saved = lang;
   try { saved = localStorage.getItem('knitflix_lang') || lang; } catch (err) {}
   if (saved !== lang) setLang(saved); else drawSoundBtn();
-});
+}
+window.addEventListener('pageshow', e => { if (e.persisted) catchUp(); });
+window.addEventListener('storage', e => { if (/_(look|lang|muted)$/.test(e.key)) catchUp(); });
 
 // Marks one button of a group as the chosen one.
 function choose(btn) {

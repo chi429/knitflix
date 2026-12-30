@@ -21,6 +21,12 @@ test('the front page leads to both', () => {
   assert.match(pages['/'], /<a[^>]*href="\/play\/"/);
 });
 
+test('the toolkit opens in a window of its own, and says so', () => {
+  const links = pages['/'].match(/<a[^>]*href="\/app\/"[^>]*>/g);
+  assert.ok(links.length >= 4);
+  for (const a of links) assert.match(a, /target="_blank".*data-zh-label="[^"]*新視窗）".*data-en-label="[^"]*\(new window\)"/);
+});
+
 test('every page can be turned to: pages.js before the first drawing, pages.css with it', () => {
   for (const [path, html] of Object.entries(pages)) {
     const head = html.split('</head>')[0];

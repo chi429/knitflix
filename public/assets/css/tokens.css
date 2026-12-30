@@ -40,3 +40,5 @@
   --go-ink: var(--ink);
   --desk: #1C110D;
 }
+
+#logo { overflow: visible; } /* the tail of the f reaches just past its box */

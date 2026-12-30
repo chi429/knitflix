@@ -110,7 +110,7 @@ window.ART = (function () {
     main: 'M2 100C4 98 5 97 6 96C24 66 34 30 28 14C23 2 9 6 9 28L9 120C9 92 22 72 38 72C54 72 54 94 34 96C24 97 18 96 14 96C34 96 36 120 52 120C66 120 70 100 74 74L74 120C74 92 86 73 99 73C112 73 113 84 113 96L113 106C113 115 118 120 125 120C137 120 143 100 147 74L147 106C147 115 152 120 159 120C172 120 183 84 187 26L187 104C187 115 192 120 200 120C218 120 240 58 236 24C233 8 217 10 217 34L217 142C217 162 236 160 236 142C236 126 228 118 240 118C258 116 276 62 272 24C269 8 253 10 253 34L253 104C253 115 258 120 266 120C279 120 286 100 290 74L290 106C290 115 295 120 302 120C318 120 326 74 346 74C356 74 356 84 352 92',
     end: 'M314 78C330 70 332 120 348 120C362 120 372 112 384 108',
   };
-  const SCALE = .255, LOGO_X = 17, LOGO_Y = 7.5;
+  const SCALE = .255, LOGO_X = 17, LOGO_Y = 9.5; // by eye: only the f hangs below the line, so the middle of the outline looks too high
   const logo = (t) => `<g transform="translate(1 ${LOGO_Y - 6}) scale(${SCALE})">${line(LOGO.main, t.logo, 9.5)}<path d="M154 72L168 68H276V76H168Z" fill="${t.dot}"/><circle cx="278" cy="72" r="9" fill="${t.dot}"/>${line('M187 60V84M217 60V84' + LOGO.end, t.logo, 9.5)}<circle cx="147" cy="50" r="7.8" fill="${t.dot}"/><circle cx="290" cy="50" r="7.8" fill="${t.dot}"/></g>`;
   // On the home tab the last letter runs on, out of the header and into the sun or moon.
   function logoTail(t, id, W, to) {

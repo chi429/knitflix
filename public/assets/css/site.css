@@ -95,7 +95,11 @@ h2 { font-size: clamp(28px, 3.3vw, 40px); font-weight: 700; line-height: 1.2; le
 
 .phone-col { position: sticky; top: 24px; display: flex; flex-direction: column; align-items: center; gap: 14px; }
 .phone-col.still { position: static; }
-.phone { position: relative; width: 100%; max-width: 296px; aspect-ratio: 430 / 900; border: 9px solid var(--ink); border-radius: 44px; background: var(--paper); overflow: hidden; box-shadow: 0 28px 48px -28px rgba(43, 27, 22, .45); }
+/* The room above and below the screen is where a real phone has its status bar and home indicator: it keeps the
+   logo and the tabs out of the round corners */
+.phone { position: relative; width: 100%; max-width: 296px; padding: 28px 0 16px; border: 9px solid var(--ink); border-radius: 44px; background: linear-gradient(var(--bar) 50%, var(--foot, var(--bar)) 50%); overflow: hidden; box-shadow: 0 28px 48px -28px rgba(43, 27, 22, .45); }
+.phone.game { --foot: var(--paper); } /* the game ends in paper, by night too */
+.screen { position: relative; aspect-ratio: 430 / 900; clip-path: inset(1px 0); } /* the pictures have a grey line at the top and bottom edge */
 .phone img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .slides { position: absolute; inset: 0; clip-path: inset(6.23% 0 8.45%); } /* between the app's header and its tab bar */
 .slides img { transition: transform .32s cubic-bezier(.4, 0, .2, 1); } /* as the app's own tabs */
@@ -152,7 +156,7 @@ h2 { font-size: clamp(28px, 3.3vw, 40px); font-weight: 700; line-height: 1.2; le
   .sec { padding: 64px 0; }
   .tools-grid, .game-grid, .look-grid { grid-template-columns: minmax(0, 1fr); gap: 36px; }
   .phone-col { position: static; order: -1; }
-  .phone { max-width: 232px; border-width: 7px; border-radius: 36px; }
+  .phone { max-width: 232px; padding: 22px 0 13px; border-width: 7px; border-radius: 36px; }
   .game-grid .phone-col { order: 0; }
   .facts { gap: 20px 28px; }
   .split { padding-top: 0; }

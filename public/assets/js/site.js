@@ -111,7 +111,7 @@
     $('#sky').innerHTML = ART.svg(W, H, ART.sky(t, look, W, H, ground, step, stars)
       + ART.sheep(shx, ART.hillY(shx + 28 * sc, W, ground) - 42 * sc, sc, t, { asleep: look === 'night' }));
 
-    const y = l.top - box.top + 29;
+    const y = l.top - box.top + 31;
     at = { wide, k, W: box.width, left: s.left - box.left, top: s.top - box.top, logo: { x: l.left - box.left + 98.9, y } };
     const fade = `<defs><linearGradient id="tail" gradientUnits="userSpaceOnUse" x1="0" y1="${f(y + 12)}" x2="0" y2="${f(y + 96)}"><stop offset="0" stop-color="${t.logo}"/><stop offset="1" stop-color="${t.strand}"/></linearGradient></defs>`;
     $('#strand').innerHTML = ART.svg(box.width, box.height, (wide ? fade : '')

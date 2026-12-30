@@ -30,6 +30,7 @@ Site: `knitflix.gracelee.me` (Vercel, deploys from `main`).
   - `assets/css/tokens.css`: colours and type, with the day and night looks, shared with the knitting game
   - `assets/css/app.css`: app styles (components)
   - `assets/css/site.css`, `assets/js/site.js`: the front page. It uses the app's `tokens.css`, `look.js` and `art.js`, so it always looks like the app
+  - `assets/css/pages.css`, `assets/js/pages.js`: going between the front page, the app and the game: the strand of yarn that knits the next page in (and unravels it on the way back), and links marked `data-back`, which return to the page you came from. All three pages load them in `<head>`
   - `assets/site/`: the pictures of the app on the front page's phones. `npm run shots` takes them again (see below)
   - `assets/js/look.js`: day/night look (日織夜織). Day is 6:00 to 18:00; the header button overrides it until the next change
   - `assets/js/art.js`: the drawings (logo, sky, hills, yarn, sheep). Each tool registers its picture in `SCENES`

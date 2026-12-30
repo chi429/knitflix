@@ -1,0 +1,34 @@
+/* Going between the front page, the toolkit and the game (pages.js says which way).
+   Forward, a strand of yarn runs up the screen and the next page is knitted in under it. Back, it runs down and
+   the page is unravelled. Browsers that can't do this just open the page. Only transforms move, so it stays
+   smooth while the next page is still loading. It is switched on in pages.js. */
+
+:root { --turn: .52s cubic-bezier(.55, .05, .2, 1) both; }
+html[data-turn] { view-transition-name: page; } /* the page that comes; the one that goes is "root" */
+html[data-turn]::view-transition-old(root),
+html[data-turn]::view-transition-new(page) { animation: none; opacity: 1; mix-blend-mode: normal; }
+
+/* The page on top, with the yarn along its upper edge: the new one going on, the old one going back */
+html[data-turn="on"]::view-transition-group(page),
+html[data-turn="back"]::view-transition-group(root) {
+  z-index: 1;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='24'%3E%3Cpath d='M-40 9q10-8 20 0t20 0t20 0t20 0t20 0t20 0' fill='none' stroke='%23B1492C' stroke-width='8'/%3E%3C/svg%3E") 0 0 / 40px 24px repeat-x;
+}
+html[data-look="night"][data-turn="on"]::view-transition-group(page),
+html[data-look="night"][data-turn="back"]::view-transition-group(root) {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='24'%3E%3Cpath d='M-40 9q10-8 20 0t20 0t20 0t20 0t20 0t20 0' fill='none' stroke='%23F0AE2B' stroke-width='8'/%3E%3C/svg%3E");
+}
+html[data-turn="on"]::view-transition-image-pair(page),
+html[data-turn="back"]::view-transition-image-pair(root) {
+  inset: 0 0 -28px; overflow: clip;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='24'%3E%3Cpath d='M0 12q10-8 20 0t20 0V24H0z'/%3E%3C/svg%3E") 0 0 / 40px 24px repeat-x, linear-gradient(#000 0 0) 0 23.5px / 100% 100% no-repeat;
+}
+/* The edge travels, and the page behind it stays where it is */
+html[data-turn="on"]::view-transition-group(page) { animation: edge-up var(--turn); }
+html[data-turn="on"]::view-transition-new(page) { animation: hold-up var(--turn); }
+html[data-turn="back"]::view-transition-group(root) { animation: edge-down var(--turn); }
+html[data-turn="back"]::view-transition-old(root) { animation: hold-down var(--turn); }
+@keyframes edge-up { from { transform: translateY(100%); } to { transform: translateY(-28px); } }
+@keyframes hold-up { from { transform: translateY(-100%); } to { transform: translateY(28px); } }
+@keyframes edge-down { from { transform: translateY(-28px); } to { transform: translateY(100%); } }
+@keyframes hold-down { from { transform: translateY(28px); } to { transform: translateY(-100%); } }

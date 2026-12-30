@@ -119,13 +119,35 @@ window.ART = (function () {
       + line(`M${f(x)} ${f(y)}C${f(x + run / 3)} ${f(y - 13)} ${f(x + run * .69)} ${f(y - 8)} ${f(x + run)} ${f(y + 14)}C${f(x + run + 69)} 82 ${f(to.x + 72)} ${f(to.y)} ${f(to.x)} ${f(to.y)}`, `url(#${id})`, 2.5);
   }
 
+  // ── Snippets of yarn that fly up from a box: a few for a row, a shower for a finished piece ──
+  function toss(box, finished, look) {
+    const cx = box.left + box.width / 2, cy = finished ? box.top + box.height / 2 : box.top + 6;
+    const n = finished ? 60 : 9, far = finished ? 240 : 84;
+    const colours = finished ? [RED, GOLD, PAPER] : [look === 'night' ? GOLD : RED];
+    for (let i = 0; i < n; i++) {
+      const bit = document.createElement('div');
+      bit.className = 'yarn-bit';
+      bit.innerHTML = `<svg width="26" height="10" viewBox="0 0 26 10">${line('M3 5q2.5-4 5 0t5 0t5 0t5 0', colours[i % colours.length], finished ? 3 : 2.6)}</svg>`;
+      bit.style.left = cx - 13 + (finished ? 0 : (Math.random() - .5) * Math.min(box.width, 180)) + 'px';
+      bit.style.top = cy - 5 + 'px';
+      document.body.appendChild(bit);
+      const a = finished ? Math.random() * 2 * Math.PI : -Math.PI / 2 + (Math.random() - .5) * 1.4;
+      const r = far * (.45 + Math.random() * .55), x = Math.cos(a) * r, y = Math.sin(a) * r, spin = (Math.random() - .5) * 420;
+      bit.animate([
+        { transform: 'translate(0,0) rotate(0deg)', opacity: 1 },
+        { transform: `translate(${x}px,${y}px) rotate(${spin}deg)`, opacity: 1, offset: .55, easing: 'ease-in' },
+        { transform: `translate(${x * 1.15}px,${y + (finished ? 160 : 60)}px) rotate(${spin * 1.6}deg)`, opacity: 0 },
+      ], { duration: (finished ? 1300 : 650) + Math.random() * 300, easing: 'cubic-bezier(.2,.8,.3,1)' }).onfinish = () => bit.remove();
+    }
+  }
+
   const ICONS = {
     sun: 'M12 7.5A4.5 4.5 0 1 1 12 16.5A4.5 4.5 0 0 1 12 7.5ZM12 2V3.8M12 20.2V22M2 12H3.8M20.2 12H22M4.9 4.9L6.2 6.2M17.8 17.8L19.1 19.1M4.9 19.1L6.2 17.8M17.8 6.2L19.1 4.9',
     moon: 'M19.5 14.5A8 8 0 1 1 9.5 4.5A6.5 6.5 0 0 0 19.5 14.5Z',
     down: 'M6 9L12 15L18 9',
   };
 
-  return { PAPER, INK, RED, GOLD, LOOKS, YARN, ICONS, f, line, svg, icon, hill, hillY, sky, disc, yarn, needle, sheep, logo, logoTail };
+  return { PAPER, INK, RED, GOLD, LOOKS, YARN, ICONS, f, line, svg, icon, hill, hillY, sky, disc, yarn, needle, sheep, logo, logoTail, toss };
 })();
 
 // ── Scenes: the picture at the top of each tab ──────────

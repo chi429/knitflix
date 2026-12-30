@@ -4,16 +4,18 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>日織夜織 · Knitflix</title>
-<!-- Feel test: not linked from the app and kept out of search until it is a real game. -->
+<!-- A preview: linked from the front page, not from the app, and kept out of search until it is a real game. -->
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#FAF5EA">
 <script src="/assets/js/look.js"></script>
+<script src="/assets/js/pages.js"></script>
 <link rel="icon" href="/favicon.ico" sizes="32x32">
 <link rel="icon" href="/assets/icons/icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Chiron+GoRound+TC:wght@400;500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/assets/css/tokens.css">
+<link rel="stylesheet" href="/assets/css/pages.css">
 <link rel="stylesheet" href="./play.css">
 </head>
 <body>
@@ -22,7 +24,7 @@
 <svg id="guide" aria-hidden="true"></svg>
 
 <header id="top">
-  <a id="back" href="/app/" aria-label="返回工具箱"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5L8 12L15 19"/></svg><svg id="logo" width="118" height="44" viewBox="0 0 118 44" aria-hidden="true"></svg></a>
+  <a id="back" href="/" data-back aria-label="返回 Knitflix"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5L8 12L15 19"/></svg><svg id="logo" width="118" height="44" viewBox="0 0 118 44" aria-hidden="true"></svg></a>
   <div class="tools">
     <button id="show" type="button" aria-label="示範一針"><svg class="icon" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 9A4 4 0 1 1 13.7 12.6C12.6 13.2 12 13.8 12 15.2M12 19.1V19.2"/></svg></button>
     <button id="dyes" type="button" aria-pressed="false"><svg width="26" height="22" viewBox="0 0 26 22" aria-hidden="true"><circle class="b" cx="16.5" cy="11" r="7"/><circle class="a" cx="9.5" cy="11" r="7"/></svg></button>

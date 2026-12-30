@@ -15,6 +15,7 @@
 <meta property="og:image" content="https://knitflix.vercel.app/assets/icons/icon-512.png">
 <meta name="theme-color" content="#FAF5EA">
 <script src="/assets/js/look.js"></script>
+<script src="/assets/js/pages.js"></script>
 <link rel="manifest" href="/site.webmanifest">
 <link rel="icon" href="/favicon.ico" sizes="32x32">
 <link rel="icon" href="/assets/icons/icon.svg" type="image/svg+xml">
@@ -23,6 +24,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Chiron+GoRound+TC:wght@400;500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/assets/css/tokens.css">
+<link rel="stylesheet" href="/assets/css/pages.css">
 <link rel="stylesheet" href="/assets/css/site.css">
 </head>
 <body>
@@ -56,12 +58,12 @@
       <div class="sun-col">
         <div id="sun"></div>
         <div class="count">
-          <p class="count-now"><b id="countNum">60</b><span id="countOf">/ 100 行</span></p>
+          <p class="count-now"><b id="countNum">0</b><span id="countOf">/ 100 行</span></p>
           <button type="button" class="soft" id="knitRow"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5V19M5 12H19"/></svg><span id="knitRowText">織一行</span></button>
         </div>
         <p class="count-legend" aria-live="polite">
-          <span><svg width="28" height="10" viewBox="0 0 28 10" aria-hidden="true"><path d="M1 5q2-3.6 4 0t4 0t4 0t4 0t4 0t4 0" fill="none" stroke="#B1492C" stroke-width="2.6" stroke-linecap="round"/></svg><span id="legendDay">日織 38 行</span></span>
-          <span><svg width="28" height="10" viewBox="0 0 28 10" aria-hidden="true"><path d="M1 5q2-3.6 4 0t4 0t4 0t4 0t4 0t4 0" fill="none" stroke="#F0AE2B" stroke-width="2.6" stroke-linecap="round"/></svg><span id="legendNight">夜織 22 行</span></span>
+          <span><svg width="28" height="10" viewBox="0 0 28 10" aria-hidden="true"><path d="M1 5q2-3.6 4 0t4 0t4 0t4 0t4 0t4 0" fill="none" stroke="#B1492C" stroke-width="2.6" stroke-linecap="round"/></svg><span id="legendDay">日織 0 行</span></span>
+          <span><svg width="28" height="10" viewBox="0 0 28 10" aria-hidden="true"><path d="M1 5q2-3.6 4 0t4 0t4 0t4 0t4 0t4 0" fill="none" stroke="#F0AE2B" stroke-width="2.6" stroke-linecap="round"/></svg><span id="legendNight">夜織 0 行</span></span>
         </p>
         <p class="count-hint" data-zh="織完一行按一下，跟工具箱內的行數記錄一樣。" data-en="Tap once for each row, same as the row counter in the toolkit.">織完一行按一下，跟工具箱內的行數記錄一樣。</p>
       </div>
@@ -106,13 +108,16 @@
 
       <div class="phone-col" id="phoneCol">
         <div class="phone">
-          <img data-shot="home" class="on" alt="" width="600" height="1256">
-          <img data-shot="calc" alt="" width="600" height="1256">
-          <img data-shot="rows" alt="" width="600" height="1256">
-          <img data-shot="shops" alt="" width="600" height="1256">
-          <img data-shot="wiki" alt="" width="600" height="1256">
-          <img data-shot="ref" alt="" width="600" height="1256">
-          <img data-shot="explain" alt="" width="600" height="1256">
+          <img id="bars" alt="" width="600" height="1256">
+          <div class="slides">
+            <img data-shot="home" alt="" width="600" height="1256">
+            <img data-shot="calc" alt="" width="600" height="1256">
+            <img data-shot="rows" alt="" width="600" height="1256">
+            <img data-shot="shops" alt="" width="600" height="1256">
+            <img data-shot="wiki" alt="" width="600" height="1256">
+            <img data-shot="ref" alt="" width="600" height="1256">
+            <img data-shot="explain" alt="" width="600" height="1256">
+          </div>
           <nav class="phone-tabs" id="phoneTabs">
             <button type="button" data-screen="home" data-zh-label="顯示主頁" data-en-label="Show Home" aria-label="顯示主頁"></button>
             <button type="button" data-screen="calc" data-zh-label="顯示用線計算" data-en-label="Show the yarn calculator" aria-label="顯示用線計算"></button>
@@ -130,7 +135,7 @@
   <section class="sec band" aria-labelledby="h-game">
     <div class="wrap game-grid">
       <div class="phone-col still">
-        <div class="phone"><img data-shot="play" class="on" alt="" width="600" height="1256"></div>
+        <div class="phone"><img data-shot="play" alt="" width="600" height="1256"></div>
       </div>
       <div>
         <p class="label" data-zh="編織遊戲 · 試玩版" data-en="The knitting game · preview">編織遊戲 · 試玩版</p>

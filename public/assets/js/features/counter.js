@@ -182,28 +182,10 @@ function popNumber() {
     [{ transform: 'scale(1)' }, { transform: 'scale(1.08)' }, { transform: 'scale(1)' }], { duration: 220, easing: 'ease-out' });
 }
 
-// Snippets of yarn fly up: a few for every row, a shower when the target is reached.
+// A few snippets of yarn for every row, a shower when the target is reached.
 function tossYarn(fromEl, finished) {
   if (calm() || !fromEl) return;
-  const box = (finished ? document.getElementById('scene-count') : fromEl).getBoundingClientRect();
-  const cx = box.left + box.width / 2, cy = finished ? box.top + box.height / 2 : box.top + 6;
-  const n = finished ? 60 : 9, far = finished ? 240 : 84;
-  const colours = finished ? [ART.RED, ART.GOLD, ART.PAPER] : [LOOK.get() === 'night' ? ART.GOLD : ART.RED];
-  for (let i = 0; i < n; i++) {
-    const bit = document.createElement('div');
-    bit.className = 'yarn-bit';
-    bit.innerHTML = `<svg width="26" height="10" viewBox="0 0 26 10">${ART.line('M3 5q2.5-4 5 0t5 0t5 0t5 0', colours[i % colours.length], finished ? 3 : 2.6)}</svg>`;
-    bit.style.left = cx - 13 + (finished ? 0 : (Math.random() - .5) * Math.min(box.width, 180)) + 'px';
-    bit.style.top = cy - 5 + 'px';
-    document.body.appendChild(bit);
-    const a = finished ? Math.random() * 2 * Math.PI : -Math.PI / 2 + (Math.random() - .5) * 1.4;
-    const r = far * (.45 + Math.random() * .55), x = Math.cos(a) * r, y = Math.sin(a) * r, spin = (Math.random() - .5) * 420;
-    bit.animate([
-      { transform: 'translate(0,0) rotate(0deg)', opacity: 1 },
-      { transform: `translate(${x}px,${y}px) rotate(${spin}deg)`, opacity: 1, offset: .55, easing: 'ease-in' },
-      { transform: `translate(${x * 1.15}px,${y + (finished ? 160 : 60)}px) rotate(${spin * 1.6}deg)`, opacity: 0 },
-    ], { duration: (finished ? 1300 : 650) + Math.random() * 300, easing: 'cubic-bezier(.2,.8,.3,1)' }).onfinish = () => bit.remove();
-  }
+  ART.toss((finished ? document.getElementById('scene-count') : fromEl).getBoundingClientRect(), finished, LOOK.get());
 }
 
 loadRows();

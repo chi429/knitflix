@@ -111,6 +111,13 @@ function goTo(tabIdx) {
   window.addEventListener('hashchange', () => { const i = panelFromHash(); if (i !== currentPanel) goToPanel(i); });
   const start = panelFromHash();
   goToPanel(start, { instant: true, replace: true });
+
+  // The logo leads to the front page. On the phone's home screen this is an app of its own: there it leads to the home tab.
+  if (matchMedia('(display-mode: standalone)').matches || navigator.standalone) {
+    const logo = document.getElementById('logoLink');
+    logo.setAttribute('href', '#home');
+    logo.removeAttribute('data-back');
+  }
 })();
 
 function toggleLang() {

@@ -30,6 +30,7 @@ b { font-weight: 700; }
   display: flex; align-items: center; justify-content: space-between;
   background: var(--bar); color: var(--bar-ink); box-shadow: 0 1px 0 var(--bar-line);
 }
+.logo-link { display: block; border-radius: 12px; }
 .logo-tail { position: absolute; left: 0; right: 0; bottom: 0; height: var(--header-h); overflow: hidden; pointer-events: none; opacity: 0; transition: opacity .2s; }
 [data-tab="home"] .logo-tail { opacity: 1; }
 .header-btns { display: flex; position: relative; }

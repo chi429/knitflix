@@ -138,6 +138,7 @@ function setLang(next) {
   document.querySelectorAll('[data-ph-zh]').forEach(el => { el.placeholder = tr(el.dataset.phZh, el.dataset.phEn); });
   document.querySelectorAll('[data-label-zh]').forEach(el => { el.setAttribute('aria-label', tr(el.dataset.labelZh, el.dataset.labelEn)); });
   labelLookBtn();
+  drawSoundBtn();
   renderShops();
   renderOsmShops();
   renderWiki();
@@ -145,6 +146,17 @@ function setLang(next) {
   renderPatternLang();
   renderCalc();
   renderRows();
+}
+
+// ── Sound ─────────────────────────────────────────────────
+function drawSoundBtn() {
+  const btn = document.getElementById('soundBtn'), off = SOUND.muted();
+  btn.innerHTML = ART.icon(ART.ICONS[off ? 'mute' : 'sound'], 22);
+  btn.setAttribute('aria-label', off ? tr('開啟聲音', 'Turn sound on') : tr('關閉聲音', 'Turn sound off'));
+}
+function toggleSound() {
+  SOUND.mute(!SOUND.muted());
+  drawSoundBtn();
 }
 
 // ── Day / night look ──────────────────────────────────────
@@ -165,6 +177,13 @@ function toggleLook() {
 function followClock() { if (LOOK.tick()) redrawLook(); }
 setInterval(followClock, 60000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) followClock(); });
+window.addEventListener('pageshow', e => { // back from another page of the site: what is switched there counts here too
+  if (!e.persisted) return;
+  followClock();
+  let saved = lang;
+  try { saved = localStorage.getItem('knitflix_lang') || lang; } catch (err) {}
+  if (saved !== lang) setLang(saved); else drawSoundBtn();
+});
 
 // Marks one button of a group as the chosen one.
 function choose(btn) {

@@ -48,7 +48,9 @@ function changeRow(step, fromEl) {
   renderRows(step > 0 ? before : null);
   if (navigator.vibrate) navigator.vibrate(step > 0 ? 30 : 15);
   popNumber();
-  if (step > 0) tossYarn(fromEl, rowCount === getTargetRows());
+  const finished = rowCount === getTargetRows();
+  if (step < 0) SOUND.tick(0.75, 0.6); else if (finished) SOUND.finish(); else SOUND.row();
+  if (step > 0) tossYarn(fromEl, finished);
 }
 
 function resetRow() {
@@ -56,6 +58,7 @@ function resetRow() {
   beforeReset = { rows: rowCount, log: rowLog };
   rowCount = 0;
   rowLog = '';
+  SOUND.unravel();
   saveRows();
   renderRows();
   showUndoToast();

@@ -1395,13 +1395,18 @@ $('unknit').addEventListener('click', unknit);
 $('look').addEventListener('click', () => look(!looking));
 $('lookWord').textContent = t.look;
 
-let muted = store.get('knitflix_play_muted') === '1';
-function drawMute() {
-  sound.setMuted(muted);
+function drawMute() { // the setting is the whole site's
+  const muted = sound.muted();
   $('mute').setAttribute('aria-label', muted ? t.unmute : t.mute);
   $('mute').setAttribute('aria-pressed', String(muted));
 }
-$('mute').addEventListener('click', () => { muted = !muted; store.set('knitflix_play_muted', muted ? '1' : '0'); drawMute(); });
+$('mute').addEventListener('click', () => { sound.mute(!sound.muted()); drawMute(); });
+window.addEventListener('pageshow', (e) => { // shown again after another page of the site: what is switched there counts here too
+  if (!e.persisted) return;
+  if ((store.get('knitflix_lang') === 'en' ? 'en' : 'zh') !== lang) { location.reload(); return; } // the piece is kept
+  followClock();
+  drawMute();
+});
 
 // ── DAY AND NIGHT ───────────────────────────────────────────────────────────
 

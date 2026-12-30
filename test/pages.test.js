@@ -28,3 +28,12 @@ test('every page can be turned to: pages.js before the first drawing, pages.css 
     assert.match(head, /href="\/assets\/css\/pages\.css"/, path);
   }
 });
+
+test('one set of sounds, and a button on every page to switch it off', () => {
+  for (const [path, html] of Object.entries(pages)) {
+    const head = html.split('</head>')[0], at = (name) => head.indexOf(`<script src="/assets/js/${name}.js"></script>`);
+    assert.ok(at('sound') > 0 && at('sound') < at('pages'), path); // pages.js uses it
+    assert.match(html, /<button[^>]*id="(soundBtn|mute)"/, path);
+  }
+  assert.doesNotMatch(read('play/src/main.js') + read('play/src/sound.js'), /knitflix_play_muted/); // the setting is kept in one place
+});

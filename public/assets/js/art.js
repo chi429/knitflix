@@ -145,6 +145,8 @@ window.ART = (function () {
     sun: 'M12 7.5A4.5 4.5 0 1 1 12 16.5A4.5 4.5 0 0 1 12 7.5ZM12 2V3.8M12 20.2V22M2 12H3.8M20.2 12H22M4.9 4.9L6.2 6.2M17.8 17.8L19.1 19.1M4.9 19.1L6.2 17.8M17.8 6.2L19.1 4.9',
     moon: 'M19.5 14.5A8 8 0 1 1 9.5 4.5A6.5 6.5 0 0 0 19.5 14.5Z',
     down: 'M6 9L12 15L18 9',
+    sound: 'M4 9.5V14.5H7.5L12 18.5V5.5L7.5 9.5ZM15.5 9.3A4 4 0 0 1 15.5 14.7M18 6.8A7.5 7.5 0 0 1 18 17.2',
+    mute: 'M4 9.5V14.5H7.5L12 18.5V5.5L7.5 9.5ZM16 9.8L20.4 14.2M20.4 9.8L16 14.2',
   };
 
   return { PAPER, INK, RED, GOLD, LOOKS, YARN, ICONS, f, line, svg, icon, hill, hillY, sky, disc, yarn, needle, sheep, logo, logoTail, toss };

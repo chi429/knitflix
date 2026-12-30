@@ -164,6 +164,7 @@
     finish();
     if (log.length >= TARGET) { // unravel it, and cast on again
       const clear = () => { stop = null; log = ''; wound = 0; draw(); };
+      SOUND.unravel(.7);
       if (calm()) return clear();
       stop = run(700, (p) => { wound = TARGET * (1 - even(p)); frame(); }, clear);
       return;
@@ -174,6 +175,7 @@
     counter();
     sun(t);
     const { end, done } = work();
+    if (done) SOUND.finish(); else SOUND.row();
     if (calm()) { knitting(t); strand(end); return; }
     knitting(t, before);
     strand(was);
@@ -247,6 +249,9 @@
     lb.innerHTML = ART.icon(ART.ICONS[look === 'night' ? 'moon' : 'sun'], 22);
     lb.setAttribute('aria-label', look === 'night' ? tr('切換至日織', 'Switch to day') : tr('切換至夜織', 'Switch to night'));
     $$('.look-btn').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.look === look)));
+    const sb = $('#soundBtn'), off = SOUND.muted();
+    sb.innerHTML = ART.icon(ART.ICONS[off ? 'mute' : 'sound'], 22);
+    sb.setAttribute('aria-label', off ? tr('開啟聲音', 'Turn sound on') : tr('關閉聲音', 'Turn sound off'));
     counter();
     sun(t);
     knitting(t);
@@ -262,6 +267,7 @@
   }
 
   $('#lookBtn').addEventListener('click', () => setLook(LOOK.get() === 'night' ? 'day' : 'night'));
+  $('#soundBtn').addEventListener('click', () => { SOUND.mute(!SOUND.muted()); draw(); });
   $('#langBtn').addEventListener('click', () => {
     lang = lang === 'en' ? 'zh' : 'en';
     keepLang(); words(); draw();
@@ -277,6 +283,11 @@
   resized.observe($('#hero'));
   resized.observe($('#pairDay'));
   setInterval(() => { if (LOOK.tick()) draw(); }, 60000); // dusk and dawn arrive while the page is open
+  addEventListener('pageshow', (e) => { // back from the toolkit or the game: the look, language or sound may have been changed there
+    if (!e.persisted) return;
+    try { lang = localStorage.getItem('knitflix_lang') || lang; } catch (err) {}
+    LOOK.tick(); words(); draw();
+  });
 
   // The opening is for people who come from elsewhere; back from the toolkit or the game, the sun is there already.
   const entry = (performance.getEntriesByType('navigation')[0] || {}).type;

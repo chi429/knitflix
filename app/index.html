@@ -8,6 +8,7 @@
 <link rel="canonical" href="https://knitflix.gracelee.me/app/">
 <meta name="theme-color" content="#FAF5EA">
 <script src="/assets/js/look.js"></script>
+<script src="/assets/js/sound.js"></script>
 <script src="/assets/js/pages.js"></script>
 <link rel="manifest" href="/site.webmanifest">
 <link rel="icon" href="/favicon.ico" sizes="32x32">
@@ -29,6 +30,7 @@
   <a class="logo-link" id="logoLink" href="/" data-back aria-label="Knitflix"><svg id="logo" class="logo" width="118" height="44" viewBox="0 0 118 44" aria-hidden="true"></svg></a>
   <div id="logoTail" class="logo-tail" aria-hidden="true"></div>
   <div class="header-btns">
+    <button type="button" class="icon-btn" id="soundBtn" onclick="toggleSound()"></button>
     <button type="button" class="icon-btn" id="lookBtn" onclick="toggleLook()"></button>
     <button type="button" class="icon-btn" id="langBtn" onclick="toggleLang()">EN</button>
   </div>

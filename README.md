@@ -32,6 +32,7 @@ Site: `knitflix.gracelee.me` (Vercel, deploys from `main`).
   - `assets/css/site.css`, `assets/js/site.js`: the front page. It uses the app's `tokens.css`, `look.js` and `art.js`, so it always looks like the app
   - `assets/css/pages.css`, `assets/js/pages.js`: going between the front page, the app and the game: the strand of yarn that knits the next page in (and unravels it on the way back), and links marked `data-back`, which return to the page you came from. All three pages load them in `<head>`
   - `assets/site/`: the pictures of the app on the front page's phones. `npm run shots` takes them again (see below)
+  - `assets/js/sound.js`: the sounds of all three pages, made in code: a tick for every button and link, a row, a finished piece, and yarn being pulled when the page changes. The speaker button in the header switches them off everywhere
   - `assets/js/look.js`: day/night look (日織夜織). Day is 6:00 to 18:00; the header button overrides it until the next change
   - `assets/js/art.js`: the drawings (logo, sky, hills, yarn, sheep). Each tool registers its picture in `SCENES`
   - `assets/js/app.js`: app shell (navigation + hash routing, language, look, loading the shop list)
@@ -188,7 +189,7 @@ Knit a small piece with one thumb: choose the width, the fabric and the yarn, ca
 - On a phone (up to 479px wide, the last part of `play.css`) every button is a size smaller, so the knitting gets the room. Each one has an invisible edge around it, so there is still 44px to hit. The game is played upright: a web page cannot lock the rotation, so on its side a phone shows how to turn it back (`sideways` in `main.js`), and everything waits until then.
 - `play/src/backdrop.js`: the header's logo, the sky with its sun or moon, and the hills, drawn with the app's `art.js`. The day or night look is the app's own (`look.js`), so both always match.
 - `play/src/guide.js`: the thin line drawn on the knitting, with a bead that runs along it when nobody touches the screen. Solid line = in front of the needles, dots = behind them. It uses the same movement as the needle or yarn it belongs to. After you have made a step three times its line stays away until you pause.
-- `play/src/main.js`: the screens, touch (every step ends with a stop), turning the view and the demonstration stitch (first visit, or the `?` button). `text.js`: every word on the screen. `sound.js`: synthesised sounds.
+- `play/src/main.js`: the screens, touch (every step ends with a stop), turning the view and the demonstration stitch (first visit, or the `?` button). `text.js`: every word on the screen. `sound.js`: the site's sounds, plus yarn sliding while you pull it.
 - `play/src/store.js`: the piece on the needles (saved after every step) and up to 24 finished pieces, in `localStorage`. Nothing leaves the device.
 - `npm test` checks the rules, that sloppy thumbs still knit, and that drawn yarn never cuts through a needle or jumps.
 - Open `/play/?fps` to see the frame rate on a device.

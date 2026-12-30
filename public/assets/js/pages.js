@@ -22,7 +22,9 @@
   }
   addEventListener('pagereveal', (e) => {
     if (!e.viewTransition) return;
-    root.dataset.turn = goingBack() ? 'back' : 'on';
+    const back = goingBack();
+    root.dataset.turn = back ? 'back' : 'on';
+    e.viewTransition.ready.then(() => SOUND.turn(back), () => {});
     e.viewTransition.finished.finally(() => { delete root.dataset.turn; });
   });
   addEventListener('pageswap', (e) => { // the logo on the front page opens the front page again: nothing to show
